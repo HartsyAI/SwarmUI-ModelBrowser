@@ -10,23 +10,28 @@
             this.states = new Map();
             this.chip = document.createElement('button');
             this.chip.type = 'button';
+            this.chip.title = translate('Click to pick a destination folder');
             this.chip.className = 'folder-browser-selected';
             this.chip.setAttribute('aria-controls', 'model_downloader_folder_browser');
             this.chip.setAttribute('aria-expanded', 'false');
             this.panel = createDiv('model_downloader_folder_browser', 'folder-browser', `
-                <div class="folder-browser-header">
-                    <input type="search" class="auto-text">
-                    <button type="button" class="basic-button translate">New Folder</button>
+                <div class="model-browser-folder-tools">
+                    <div class="folder-browser-header">
+                        <input type="search" class="auto-text">
+                        <button type="button" class="basic-button translate" aria-expanded="false">New Folder</button>
+                    </div>
+                    <div class="folder-create" hidden>
+                        <input type="text" class="auto-text">
+                        <button type="button" class="basic-button translate">Add</button>
+                    </div>
                 </div>
-                <div class="folder-create" hidden>
-                    <input type="text" class="auto-text">
-                    <button type="button" class="basic-button translate">Add</button>
-                </div>
-                <details class="model-browser-files">
-                    <summary class="translate">Browse destination files</summary>
-                    <div></div>
-                </details>
-                <div class="folder-tree"></div>`);
+                <div class="model-browser-folder-list">
+                    <details class="model-browser-files">
+                        <summary class="translate">Browse destination files</summary>
+                        <div></div>
+                    </details>
+                    <div class="folder-tree"></div>
+                </div>`);
             this.panel.hidden = true;
             this.files = this.panel.querySelector('details');
             this.files.ontoggle = () => this.listFiles();
@@ -49,9 +54,14 @@
             mdl.folders.closest('.model-downloader-field').after(this.panel);
             applyTranslations(this.panel);
             this.chip.onclick = () => this.toggle(this.panel.hidden);
-            this.search.oninput = () => this.render();
-            this.panel.querySelector('button').onclick = () => {
+            this.search.oninput = () => {
+                this.render();
+                this.tree.parentElement.scrollTop = 0;
+            };
+            this.newFolder = this.panel.querySelector('button');
+            this.newFolder.onclick = () => {
                 this.createRow.hidden = !this.createRow.hidden;
+                this.newFolder.setAttribute('aria-expanded', String(!this.createRow.hidden));
                 if (!this.createRow.hidden) {
                     this.entry.focus();
                 }
@@ -94,6 +104,7 @@
                 this.index = null;
                 this.search.value = this.entry.value = '';
                 this.createRow.hidden = true;
+                this.newFolder.setAttribute('aria-expanded', 'false');
                 if (!this.states.has(this.type)) {
                     const key = 'model_browser_recent_v2:' + user_id + ':' + this.type;
                     let recent = [];
@@ -131,6 +142,7 @@
             }
             else {
                 this.createRow.hidden = true;
+                this.newFolder.setAttribute('aria-expanded', 'false');
                 this.entry.value = '';
                 this.entry.setCustomValidity('');
                 this.chip.focus();
@@ -154,10 +166,11 @@
                     return;
                 }
                 const items = document.createDocumentFragment();
-                const navigate = (label, path) => {
+                const navigate = (label, path, parent = false) => {
                     const button = document.createElement('button');
                     button.type = 'button';
                     button.className = 'basic-button';
+                    button.classList.add(parent ? 'model-browser-parent' : 'model-browser-directory');
                     button.textContent = label;
                     button.onclick = () => {
                         this.search.value = '';
@@ -172,7 +185,7 @@
                     items.append(button);
                 };
                 if (folder) {
-                    navigate('..', folder.split('/').slice(0, -1).join('/'));
+                    navigate(translate('Parent folder'), folder.split('/').slice(0, -1).join('/'), true);
                 }
                 for (const child of result.folders) {
                     navigate(child + '/', folder ? folder + '/' + child : child);
@@ -289,7 +302,6 @@
                 toggle.setAttribute('aria-label', translate('Toggle folder') + ' ' + label);
                 const expanded = this.state.expanded;
                 toggle.setAttribute('aria-expanded', String(expanded.has(path)));
-                toggle.textContent = expanded.has(path) ? '▼' : '▶';
                 toggle.onclick = () => {
                     if (expanded.has(path)) {
                         expanded.delete(path);
@@ -304,6 +316,9 @@
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'folder-name';
+            if (path === this.path) {
+                button.setAttribute('aria-current', 'true');
+            }
             button.textContent = label + (this.state.pending.has(path) ? ' (' + translate('New') + ')' : '');
             button.onclick = () => this.select(path);
             row.append(button);
@@ -317,6 +332,7 @@
             }
             const filter = this.search.value.trim().toLowerCase();
             const fragment = document.createDocumentFragment();
+            this.files.hidden = !!filter;
             let focus;
             const walk = (branch, parent, target) => {
                 for (const [name, children] of branch) {
@@ -340,6 +356,11 @@
             };
             if (!filter && this.state.recent.length) {
                 const recent = document.createElement('details');
+                const state = this.state;
+                recent.open = !!state.recentOpen;
+                recent.ontoggle = () => {
+                    state.recentOpen = recent.open;
+                };
                 const title = document.createElement('summary');
                 title.textContent = translate('Recent');
                 recent.append(title);
@@ -350,6 +371,11 @@
             }
             fragment.append(this.row('', translate('Root Folder')));
             walk(this.index, '', fragment);
+            if (filter && fragment.childElementCount === 1) {
+                const empty = createDiv(null, 'model-browser-folder-empty');
+                empty.textContent = translate('No matching folders');
+                fragment.append(empty);
+            }
             this.tree.replaceChildren(fragment);
             focus?.focus();
         }
