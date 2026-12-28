@@ -6,6 +6,7 @@
     const DOM_READY_TIMEOUT_MS = 15000;
     const DOM_RETRY_INTERVAL_INITIAL_MS = 100;
     const DOM_RETRY_INTERVAL_MAX_MS = 1000;
+    const DOWNLOAD_ROOTS_ATTEMPTS = 5;
     let downloadRoots = null;
 
     async function loadDownloadRoots() {
@@ -13,16 +14,21 @@
         if (downloadRoots || !utils || typeof utils.genericRequestAsync !== 'function') {
             return;
         }
-        try {
-            const resp = await utils.genericRequestAsync('ModelBrowserGetDownloadRoots', {});
-            if (resp && resp.success && resp.roots) {
-                downloadRoots = resp.roots;
-                return;
+        for (let attempt = 1; attempt <= DOWNLOAD_ROOTS_ATTEMPTS && !downloadRoots; attempt++) {
+            try {
+                const resp = await utils.genericRequestAsync('ModelBrowserGetDownloadRoots', {});
+                if (resp && resp.success && resp.roots) {
+                    downloadRoots = resp.roots;
+                    return;
+                }
+                console.warn(`[ModelBrowser] Download roots not loaded (attempt ${attempt}):`, resp && resp.error);
             }
-            console.warn('[ModelBrowser] Download roots not loaded:', resp && resp.error);
-        }
-        catch (e) {
-            console.warn('[ModelBrowser] Download roots request failed:', e);
+            catch (e) {
+                console.warn(`[ModelBrowser] Download roots request failed (attempt ${attempt}):`, e);
+            }
+            if (attempt < DOWNLOAD_ROOTS_ATTEMPTS) {
+                await new Promise(r => setTimeout(r, 500 * attempt));
+            }
         }
     }
 
