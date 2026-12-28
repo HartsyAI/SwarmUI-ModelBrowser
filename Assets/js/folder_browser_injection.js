@@ -5,6 +5,7 @@
     class FolderBrowser {
         constructor(mdl, preview) {
             this.mdl = mdl;
+            mdl.url.addEventListener('input', () => this.sync());
             this.preview = preview;
             this.states = new Map();
             this.chip = document.createElement('button');

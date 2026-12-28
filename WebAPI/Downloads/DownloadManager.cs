@@ -256,9 +256,13 @@ public static class DownloadManager
     /// <summary>Walk only ordinary child directories below the configured model root.</summary>
     private static bool ValidFolder(string root, string folder)
     {
-        if (string.IsNullOrEmpty(folder))
+        if (folder == "")
         {
             return true;
+        }
+        if (folder is null || Path.IsPathRooted(folder))
+        {
+            return false;
         }
         foreach (string part in folder.Split('/'))
         {
@@ -334,7 +338,7 @@ public static class DownloadManager
                             folders.Add(item.Name);
                         }
                     }
-                    else if (item.Extension.ToLowerInvariant() is ".safetensors" or ".sft" or ".gguf" && session.User.IsAllowedModel(relative))
+                    else if ((item.Extension.ToLowerFast() is ".safetensors" or ".sft" or ".gguf") && session.User.IsAllowedModel(relative))
                     {
                         files.Add(item.Name);
                     }
@@ -396,10 +400,14 @@ public static class DownloadManager
             return refusal;
         }
         string extension = gguf ? "gguf" : "safetensors";
-        string outPath = Path.Combine(root, $"{name}.{extension}");
+        if (!session.User.IsAllowedModel($"{name}.{extension}"))
+        {
+            return new JObject { ["error"] = "Model not found." };
+        }
+        string outPath = $"{root}/{name}.{extension}";
         if (File.Exists(outPath))
         {
-            return new JObject() { ["error"] = $"A model already exists at '{outPath}' - rename it or choose a different destination." };
+            return new JObject() { ["error"] = $"A model already exists at '{name}.{extension}' - rename it or choose a different destination." };
         }
         // SwarmUI shows a sidecar thumbnail only as a data URI and ignores a plain URL, so only a data URI is written. A URL
         // would also replace the thumbnail the sidecar already carries.
@@ -441,13 +449,13 @@ public static class DownloadManager
             // A finished download whose file is gone from disk must not block a new one. A finished file still on disk is refused above.
             if (Records.Values.Any(r => r.UserId == session.User.UserID && r.State != DownloadState.Completed && string.Equals(r.OutPath, outPath, StringComparison.OrdinalIgnoreCase)))
             {
-                return new JObject() { ["error"] = $"A download to '{outPath}' already exists - resume or clear it from the Downloads panel first." };
+                return new JObject() { ["error"] = $"A download to '{name}.{extension}' already exists - resume or clear it from the Downloads panel first." };
             }
             // Only one of two transfers to a path can be moved into place, so wait for another user's running one. Their paused
             // downloads do not block, since each download has its own part file.
             if (Records.Values.Any(r => r.State == DownloadState.Downloading && string.Equals(r.OutPath, outPath, StringComparison.OrdinalIgnoreCase)))
             {
-                return new JObject() { ["error"] = $"Another user is downloading a model to '{outPath}' right now. Try again once it finishes." };
+                return new JObject() { ["error"] = $"Another user is downloading a model to '{name}.{extension}' right now. Try again once it finishes." };
             }
             Records[rec.Id] = rec;
         }

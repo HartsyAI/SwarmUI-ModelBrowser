@@ -4,6 +4,7 @@
     const DOM_READY_TIMEOUT_MS = 15000;
     const DOM_RETRY_INTERVAL_INITIAL_MS = 100;
     const DOM_RETRY_INTERVAL_MAX_MS = 1000;
+
     /** Resolve against the same root and filename rules used when the transfer starts. */
     function destinationPreview(destination) {
         let revision = 0;
