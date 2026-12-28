@@ -169,6 +169,7 @@
                     utils.setManualDownloaderInfo(infoHtml, sidecar, hasDetails ? details.image || '' : '');
                 }
                 if (!resp || !resp.success || !resp.downloadUrl) {
+                    window.ModelBrowser.folders?.sync();
                     modelDownloader.urlStatusArea.innerText = `${translate('Resolved')} "${title}" ${translate('from Hartsy, but Hartsy has no direct download link available for this model yet.')}${resp && resp.error ? ` (${resp.error})` : ''}`;
                     modelDownloader.button.disabled = true;
                     return;

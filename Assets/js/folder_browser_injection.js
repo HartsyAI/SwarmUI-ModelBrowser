@@ -86,8 +86,10 @@
 
         /** Switch type without carrying a destination from another model family. */
         sync() {
-            if (this.type !== this.mdl.type.value) {
-                this.type = this.mdl.type.value;
+            const type = this.mdl.type.value === 'Stable-Diffusion' && this.mdl.url.value.endsWith('.gguf')
+                ? 'Diffusion-Models' : this.mdl.type.value;
+            if (this.type !== type) {
+                this.type = type;
                 this.path = '';
                 this.index = null;
                 this.search.value = this.entry.value = '';
@@ -101,7 +103,7 @@
                     catch {
                         // Storage may be disabled.
                     }
-                    this.states.set(this.type, { key, recent, pending: new Set(), expanded: new Set() });
+                    this.states.set(this.type, { key, recent, discovered: new Set(), pending: new Set(), expanded: new Set() });
                 }
                 this.state = this.states.get(this.type);
             }
@@ -158,7 +160,12 @@
                     button.className = 'basic-button';
                     button.textContent = label;
                     button.onclick = () => {
-                        this.known?.add(path);
+                        this.search.value = '';
+                        if (path) {
+                            this.state.discovered.add(path);
+                            this.state.pending.delete(path);
+                        }
+                        this.index = null;
                         this.select(path, false);
                         this.files.querySelector('summary').focus();
                     };
@@ -192,7 +199,7 @@
             this.path = path;
             const state = this.state;
             if (path) {
-                if (state.recent.includes(path) && !this.known?.has(path)) {
+                if (state.recent.includes(path) && !state.discovered.has(path) && !this.known?.has(path)) {
                     state.pending.add(path);
                     this.index = null;
                 }
@@ -253,6 +260,9 @@
                         parent = parent.slice(0, Math.max(0, parent.lastIndexOf('/')));
                     }
                 }
+            }
+            for (const path of this.state.discovered) {
+                folders.add(path);
             }
             this.known = new Set(folders);
             for (const path of this.state.pending) {
