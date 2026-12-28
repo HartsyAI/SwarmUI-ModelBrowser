@@ -1,266 +1,265 @@
 (function () {
     'use strict';
 
-    function hideLegacyFolderRow(oldFolderDropdown) {
-        const popover = document.getElementById('popover_modeldownloaderfolder');
-        if (popover) {
-            popover.style.display = 'none';
-        }
-        let node = oldFolderDropdown.previousSibling;
-        while (node) {
-            const prev = node.previousSibling;
-            if (node.nodeType === Node.TEXT_NODE) {
-                if (node.textContent.trim() === ':' || node.textContent.includes('Folder')) {
-                    node.textContent = '';
-                }
+    /** Destination selection shared by the preview and resumable downloader. */
+    class FolderBrowser {
+        constructor(mdl, preview) {
+            this.mdl = mdl;
+            this.preview = preview;
+            this.states = new Map();
+            this.chip = document.createElement('button');
+            this.chip.type = 'button';
+            this.chip.className = 'folder-browser-selected';
+            this.chip.setAttribute('aria-controls', 'model_downloader_folder_browser');
+            this.chip.setAttribute('aria-expanded', 'false');
+            this.panel = createDiv('model_downloader_folder_browser', 'folder-browser', `
+                <div class="folder-browser-header">
+                    <input type="search" class="auto-text">
+                    <button type="button" class="basic-button translate">New Folder</button>
+                </div>
+                <div class="folder-create" hidden>
+                    <input type="text" class="auto-text">
+                    <button type="button" class="basic-button translate">Add</button>
+                </div>
+                <div class="folder-tree"></div>`);
+            this.panel.hidden = true;
+            this.tree = this.panel.querySelector('.folder-tree');
+            this.search = this.panel.querySelector('input');
+            this.createRow = this.panel.querySelector('.folder-create');
+            this.entry = this.createRow.querySelector('input');
+            this.search.placeholder = translate('Search folders');
+            this.entry.placeholder = translate('Subfolder under selected folder');
+            for (const field of [this.search, this.entry]) {
+                field.setAttribute('aria-label', field.placeholder);
             }
-            else if (node.nodeType === Node.ELEMENT_NODE) {
-                if (node.tagName === 'B' && node.textContent.trim() === 'Folder') {
-                    node.style.display = 'none';
+            mdl.folders.hidden = true;
+            mdl.folders.after(this.chip);
+            mdl.folders.closest('.model-downloader-field').after(this.panel);
+            applyTranslations(this.panel);
+            this.chip.onclick = () => this.toggle(this.panel.hidden);
+            this.search.oninput = () => this.render();
+            this.panel.querySelector('button').onclick = () => {
+                this.createRow.hidden = !this.createRow.hidden;
+                if (!this.createRow.hidden) {
+                    this.entry.focus();
                 }
-                else if (node.classList && node.classList.contains('auto-input-qbutton')) {
-                    node.style.display = 'none';
+            };
+            this.createRow.querySelector('button').onclick = () => this.create();
+            this.panel.onkeydown = e => {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    this.toggle(false);
                 }
-                else if (node.tagName === 'BR') {
-                    node.style.display = 'none';
-                    break;
+                else if (e.key === 'Enter' && e.target === this.entry) {
+                    e.preventDefault();
+                    this.create();
                 }
+            };
+            mdl.type.addEventListener('change', () => this.sync());
+            // Core assigns type and name directly on metadata loads, then calls nameInput().
+            const nameInput = mdl.nameInput.bind(mdl);
+            mdl.nameInput = () => {
+                nameInput();
+                this.sync();
+            };
+            const reload = mdl.reloadFolders.bind(mdl);
+            mdl.reloadFolders = () => {
+                reload();
+                this.index = null;
+                this.sync();
+            };
+            this.sync();
+        }
+
+        /** Switch type without carrying a destination from another model family. */
+        sync() {
+            if (this.type !== this.mdl.type.value) {
+                this.type = this.mdl.type.value;
+                this.path = '';
+                this.index = null;
+                this.search.value = this.entry.value = '';
+                this.createRow.hidden = true;
+                if (!this.states.has(this.type)) {
+                    const key = 'model_browser_recent_v2:' + user_id + ':' + this.type;
+                    let recent = [];
+                    try {
+                        recent = JSON.parse(localStorage.getItem(key) || '[]').filter(p => typeof p === 'string' && p).slice(0, 12);
+                    }
+                    catch {
+                        // Storage may be disabled.
+                    }
+                    this.states.set(this.type, { key, recent, pending: new Set(), expanded: new Set() });
+                }
+                this.state = this.states.get(this.type);
             }
-            node = prev;
-        }
-        if (oldFolderDropdown.nextElementSibling && oldFolderDropdown.nextElementSibling.classList.contains('model-browser-new-folder')) {
-            oldFolderDropdown.nextElementSibling.style.display = 'none';
-        }
-    }
-
-    function prepareFolderRow(oldFolderDropdown) {
-        oldFolderDropdown.style.display = 'none';
-        const fieldRow = oldFolderDropdown.closest('.model-downloader-field');
-        if (!fieldRow) {
-            hideLegacyFolderRow(oldFolderDropdown);
-        }
-        return fieldRow;
-    }
-
-    function syncHiddenDropdown(folderPath) {
-        const oldDropdown = document.getElementById('model_downloader_folder');
-        if (!oldDropdown) {
-            return;
-        }
-        if (folderPath !== '(None)' && ![...oldDropdown.options].some(o => o.value === folderPath)) {
-            const opt = document.createElement('option');
-            opt.value = folderPath;
-            opt.textContent = folderPath;
-            oldDropdown.appendChild(opt);
-        }
-        oldDropdown.value = folderPath;
-        oldDropdown.dispatchEvent(new Event('change'));
-    }
-
-    function injectFolderBrowser() {
-        if (!window.modelDownloader) {
-            return false;
-        }
-        const mdl = window.modelDownloader;
-        if (mdl._folderBrowserInjected) {
-            return true;
-        }
-        const oldFolderDropdown = document.getElementById('model_downloader_folder');
-        let folderBrowser = document.getElementById('model_downloader_folder_browser');
-        let selectedFolderDisplay = document.getElementById('model_downloader_selected_folder');
-        if (!folderBrowser || !selectedFolderDisplay) {
-            if (!oldFolderDropdown) {
-                return false;
+            this.chip.textContent = this.path || translate('Root Folder');
+            this.preview(this.path);
+            if (!this.panel.hidden && !this.index) {
+                this.render();
             }
-            const fieldRow = prepareFolderRow(oldFolderDropdown);
-            const chipHTML = `<span id="model_downloader_selected_folder" class="folder-browser-selected" title="${translate('Click to pick a destination folder')}">${translate('Root Folder')}</span>`;
-            const treeHTML = `<div id="model_downloader_folder_browser" class="folder-browser" style="display: none;"></div>`;
-            if (fieldRow) {
-                oldFolderDropdown.insertAdjacentHTML('afterend', chipHTML);
-                fieldRow.insertAdjacentHTML('afterend', treeHTML);
+        }
+
+        /** Open the picker or restore focus to the destination button. */
+        toggle(open) {
+            this.panel.hidden = !open;
+            this.chip.setAttribute('aria-expanded', String(open));
+            if (open) {
+                this.search.value = '';
+                this.render();
+                this.search.focus();
             }
             else {
-                oldFolderDropdown.insertAdjacentHTML('afterend', `<br><span style="font-weight: bold;">${translate('Destination Folder')}</span>: ${chipHTML}${treeHTML}`);
+                this.createRow.hidden = true;
+                this.chip.focus();
             }
-            folderBrowser = document.getElementById('model_downloader_folder_browser');
-            selectedFolderDisplay = document.getElementById('model_downloader_selected_folder');
         }
-        else if (oldFolderDropdown) {
-            oldFolderDropdown.style.display = 'none';
-        }
-        if (!folderBrowser || !selectedFolderDisplay) {
-            return false;
-        }
-        mdl.folderBrowser = folderBrowser;
-        mdl.selectedFolderDisplay = selectedFolderDisplay;
-        mdl.selectedFolder = '(None)';
-        mdl.expandedFolders = new Set();
-        mdl.folderBrowserVisible = false;
-        selectedFolderDisplay.addEventListener('click', () => mdl.toggleFolderBrowser());
 
-        mdl.buildFolderBrowser = function() {
-            if (!this.folderBrowser) {
+        /** Commit one selection and remember it even if storage is unavailable. */
+        select(path) {
+            this.path = path;
+            const state = this.state;
+            if (path) {
+                state.recent = [path, ...state.recent.filter(p => p !== path)].slice(0, 12);
+                try {
+                    localStorage.setItem(state.key, JSON.stringify(state.recent));
+                }
+                catch {
+                    // The in-memory list still works.
+                }
+                let parent = path;
+                while (parent.includes('/')) {
+                    parent = parent.slice(0, parent.lastIndexOf('/'));
+                    state.expanded.add(parent);
+                }
+            }
+            this.sync();
+            this.toggle(false);
+        }
+
+        /** Stage a relative path until the downloader creates it on disk. */
+        create() {
+            const parts = this.entry.value.replaceAll('\\', '/').split('/').map(part => part.trim());
+            if (parts.some(part => !part || part === '.' || part === '..' || /[:*?"<>|]/.test(part))) {
+                this.entry.setCustomValidity(translate('Enter a valid relative folder name.'));
+                this.entry.reportValidity();
                 return;
             }
-            try {
-                const selectedType = this.type.value;
-                let folderList = [];
-                const submap = coreModelMap ? coreModelMap[selectedType] : null;
-                if (submap) {
-                    for (let model of submap) {
-                        let parts = model.split('/');
-                        if (parts.length == 1) {
-                            continue;
-                        }
-                        for (let i = 1; i < parts.length; i++) {
-                            let folder = parts.slice(0, i).join('/');
-                            if (!folderList.includes(folder)) {
-                                folderList.push(folder);
-                            }
-                        }
-                    }
-                }
-                folderList.sort();
-                let tree = {};
-                for (let folder of folderList) {
-                    let parts = folder.split('/');
-                    let current = tree;
-                    for (let i = 0; i < parts.length; i++) {
-                        if (!current[parts[i]]) {
-                            current[parts[i]] = {};
-                        }
-                        current = current[parts[i]];
-                    }
-                }
-                let html = '<div class="folder-browser-header">';
-                html += `<div class="folder-item ${this.selectedFolder === '(None)' ? 'selected' : ''}" onclick="modelDownloader.selectFolder('(None)')">`;
-                html += `<span class="folder-icon">\uD83D\uDCC1</span> <span class="folder-name">${translate('Root Folder')}</span>`;
-                html += '</div>';
-                html += `<button class="folder-new-btn" onclick="modelDownloader.createNewFolder()">+ ${translate('New Folder')}</button>`;
-                html += '</div>';
-                html += '<div class="folder-tree">';
-                html += this.renderFolderTree(tree, '');
-                html += '</div>';
-                this.folderBrowser.innerHTML = html;
-            }
-            catch (e) {
-                console.error('[ModelBrowser] Error building folder browser:', e);
-            }
-        };
+            this.entry.setCustomValidity('');
+            const path = [this.path, ...parts].filter(Boolean).join('/');
+            this.state.pending.add(path);
+            this.index = null;
+            this.entry.value = '';
+            this.select(path);
+        }
 
-        mdl.renderFolderTree = function(tree, prefix) {
-            let html = '';
-            for (let folderName in tree) {
-                let fullPath = prefix ? `${prefix}/${folderName}` : folderName;
-                let hasChildren = Object.keys(tree[folderName]).length > 0;
-                let isExpanded = this.expandedFolders.has(fullPath);
-                let isSelected = this.selectedFolder === fullPath;
-                let escapedPath = escapeJsString(fullPath);
-                html += '<div class="folder-item-wrapper">';
-                html += `<div class="folder-item ${isSelected ? 'selected' : ''}" data-folder="${escapeHtml(fullPath)}">`;
-                if (hasChildren) {
-                    html += `<span class="folder-toggle" onclick="modelDownloader.toggleFolder('${escapedPath}')">${isExpanded ? '\u25BC' : '\u25B6'}</span>`;
+        /** Build the tree once per inventory update, including empty staged folders. */
+        buildIndex() {
+            this.index = new Map();
+            const add = path => {
+                let branch = this.index;
+                for (const part of path.split('/')) {
+                    if (!branch.has(part)) {
+                        branch.set(part, new Map());
+                    }
+                    branch = branch.get(part);
+                }
+            };
+            const folders = new Set();
+            for (const model of coreModelMap[this.type] || []) {
+                const last = model.lastIndexOf('/');
+                if (last > 0) {
+                    folders.add(model.slice(0, last));
+                }
+            }
+            for (const path of this.state.pending) {
+                if (folders.has(path)) {
+                    this.state.pending.delete(path);
                 }
                 else {
-                    html += '<span class="folder-toggle-spacer"></span>';
+                    folders.add(path);
                 }
-                html += `<span class="folder-icon">\uD83D\uDCC1</span> <span class="folder-name" onclick="modelDownloader.selectFolder('${escapedPath}')">${escapeHtml(folderName)}</span>`;
-                html += '</div>';
-                if (hasChildren && isExpanded) {
-                    html += '<div class="folder-children">';
-                    html += this.renderFolderTree(tree[folderName], fullPath);
-                    html += '</div>';
+            }
+            for (const path of [...folders].sort()) {
+                add(path);
+            }
+        }
+
+        /** Use native buttons for touch and keyboard navigation. */
+        row(path, label, expandable = false) {
+            const row = createDiv(null, 'folder-item');
+            row.classList.toggle('selected', path === this.path);
+            if (expandable) {
+                const toggle = document.createElement('button');
+                toggle.type = 'button';
+                toggle.className = 'folder-toggle';
+                toggle.setAttribute('aria-label', translate('Toggle folder') + ' ' + label);
+                const expanded = this.state.expanded;
+                toggle.setAttribute('aria-expanded', String(expanded.has(path)));
+                toggle.textContent = expanded.has(path) ? '▼' : '▶';
+                toggle.onclick = () => {
+                    if (expanded.has(path)) {
+                        expanded.delete(path);
+                    }
+                    else {
+                        expanded.add(path);
+                    }
+                    this.render(path);
+                };
+                row.append(toggle);
+            }
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'folder-name';
+            button.textContent = label + (this.state.pending.has(path) ? ' (' + translate('New') + ')' : '');
+            button.onclick = () => this.select(path);
+            row.append(button);
+            return row;
+        }
+
+        /** Filter by full path without losing the user's expanded branches. */
+        render(focusPath) {
+            if (!this.index) {
+                this.buildIndex();
+            }
+            const filter = this.search.value.trim().toLowerCase();
+            const fragment = document.createDocumentFragment();
+            let focus;
+            const walk = (branch, parent, target) => {
+                for (const [name, children] of branch) {
+                    const path = parent ? parent + '/' + name : name;
+                    if (!filter || path.toLowerCase().includes(filter)) {
+                        const row = this.row(path, filter ? path : name, !filter && children.size > 0);
+                        target.append(row);
+                        if (path === focusPath) {
+                            focus = row.querySelector('button');
+                        }
+                    }
+                    if (filter) {
+                        walk(children, path, target);
+                    }
+                    else if (children.size && this.state.expanded.has(path)) {
+                        const group = createDiv(null, 'folder-children');
+                        target.append(group);
+                        walk(children, path, group);
+                    }
                 }
-                html += '</div>';
-            }
-            return html;
-        };
-
-        mdl.toggleFolderBrowser = function() {
-            this.folderBrowserVisible = !this.folderBrowserVisible;
-            if (this.folderBrowserVisible) {
-                this.buildFolderBrowser();
-            }
-            this.folderBrowser.style.display = this.folderBrowserVisible ? 'block' : 'none';
-        };
-
-        mdl.updateSelectedFolderDisplay = function() {
-            let displayText = this.selectedFolder === '(None)' ? translate('Root Folder') : this.selectedFolder;
-            this.selectedFolderDisplay.innerText = displayText;
-        };
-
-        mdl.toggleFolder = function(folderPath) {
-            if (this.expandedFolders.has(folderPath)) {
-                this.expandedFolders.delete(folderPath);
-            }
-            else {
-                this.expandedFolders.add(folderPath);
-            }
-            this.buildFolderBrowser();
-        };
-
-        mdl.selectFolder = function(folderPath) {
-            this.selectedFolder = folderPath;
-            syncHiddenDropdown(folderPath);
-            this.updateSelectedFolderDisplay();
-            this.toggleFolderBrowser();
-        };
-
-        mdl.createNewFolder = function() {
-            let folderName = prompt(translate('Enter new folder name (use "/" for nested folders):'));
-            if (!folderName) {
-                return;
-            }
-            folderName = folderName.trim().replaceAll('\\', '/');
-            while (folderName.includes('//')) {
-                folderName = folderName.replaceAll('//', '/');
-            }
-            if (folderName.startsWith('/')) {
-                folderName = folderName.substring(1);
-            }
-            if (folderName.endsWith('/')) {
-                folderName = folderName.substring(0, folderName.length - 1);
-            }
-            if (folderName) {
-                this.selectedFolder = folderName;
-                let parts = folderName.split('/');
-                for (let i = 1; i < parts.length; i++) {
-                    this.expandedFolders.add(parts.slice(0, i).join('/'));
-                }
-                syncHiddenDropdown(folderName);
-                this.updateSelectedFolderDisplay();
-                this.buildFolderBrowser();
-            }
-        };
-
-        if (mdl.reloadFolders && !mdl.reloadFolders._folderBrowserWrapped) {
-            const origReloadFolders = mdl.reloadFolders;
-            mdl.reloadFolders = function() {
-                origReloadFolders.call(this);
-                this.buildFolderBrowser();
             };
-            mdl.reloadFolders._folderBrowserWrapped = true;
+            if (!filter && this.state.recent.length) {
+                const recent = document.createElement('details');
+                const title = document.createElement('summary');
+                title.textContent = translate('Recent');
+                recent.append(title);
+                for (const path of this.state.recent) {
+                    recent.append(this.row(path, path));
+                }
+                fragment.append(recent);
+            }
+            fragment.append(this.row('', translate('Root Folder')));
+            walk(this.index, '', fragment);
+            this.tree.replaceChildren(fragment);
+            focus?.focus();
         }
-        if (mdl.type) {
-            mdl.type.addEventListener('change', () => {
-                mdl.selectedFolder = '(None)';
-                syncHiddenDropdown('(None)');
-                mdl.updateSelectedFolderDisplay();
-                mdl.buildFolderBrowser();
-            });
-        }
-        if (mdl.run && !mdl.run._folderBrowserWrapped) {
-            const origRun = mdl.run;
-            mdl.run = function() {
-                syncHiddenDropdown(this.selectedFolder);
-                origRun.call(this);
-            };
-            mdl.run._folderBrowserWrapped = true;
-        }
-        mdl.buildFolderBrowser();
-        mdl._folderBrowserInjected = true;
-        return true;
     }
 
-    injectFolderBrowser();
+    window.ModelBrowser.Components.FolderBrowser = FolderBrowser;
 })();

@@ -1,8 +1,6 @@
 (function () {
     'use strict';
 
-    const RECENTS_KEY = 'model_browser_recent_folders_v1';
-    const MAX_RECENT_FOLDERS = 12;
     const DOM_READY_TIMEOUT_MS = 15000;
     const DOM_RETRY_INTERVAL_INITIAL_MS = 100;
     const DOM_RETRY_INTERVAL_MAX_MS = 1000;
@@ -66,222 +64,23 @@
         return trim && root.startsWith(`${trim}/`) ? root.slice(trim.length + 1) : root;
     }
 
-    function getRecents() {
-        try {
-            const raw = localStorage.getItem(RECENTS_KEY);
-            const parsed = raw ? JSON.parse(raw) : [];
-            return Array.isArray(parsed) ? parsed.filter(x => typeof x === 'string' && x.length > 0) : [];
-        }
-        catch {
-            return [];
-        }
-    }
-
-    function addRecent(folderPath) {
-        if (!folderPath || folderPath === '(None)') {
-            return;
-        }
-        const recents = getRecents();
-        const cleaned = folderPath.trim();
-        const without = recents.filter(x => x !== cleaned);
-        without.unshift(cleaned);
-        localStorage.setItem(RECENTS_KEY, JSON.stringify(without.slice(0, MAX_RECENT_FOLDERS)));
-    }
-
-    function injectRecentsIntoFolderSelect(select) {
-        if (!select) {
-            return;
-        }
-        const recents = getRecents();
-        if (!recents.length) {
-            return;
-        }
-        const existing = new Set([...select.querySelectorAll('option')].map(o => o.value));
-        const noneOpt = select.querySelector('option');
-        const firstChild = noneOpt || select.firstChild;
-        const group = document.createElement('optgroup');
-        group.label = translate('Recent');
-        for (const path of recents) {
-            if (existing.has(path)) {
-                continue;
-            }
-            const opt = document.createElement('option');
-            opt.value = path;
-            opt.textContent = path;
-            group.appendChild(opt);
-        }
-        if (!group.children.length) {
-            return;
-        }
-        select.insertBefore(group, firstChild);
-    }
-
+    /** Mount one destination picker after the session and core controls are ready. */
     function tryEnhanceFolderUI() {
-        if (!window.modelDownloader) {
-            return false;
-        }
-        if (!modelDownloader.folders && !modelDownloader.folderBrowser) {
-            return false;
-        }
-        if (modelDownloader.folderBrowser && !modelDownloader.folders) {
+        if (window.ModelBrowser.folders) {
             return true;
         }
-        const folders = modelDownloader.folders;
-        if (folders.dataset.modelBrowserDone) {
-            return true;
+        if (!window.modelDownloader?.folders?.closest('.model-downloader-field')) {
+            return false;
         }
-        folders.dataset.modelBrowserDone = 'true';
-        const origBuild = modelDownloader.buildFolderSelector.bind(modelDownloader);
-        modelDownloader.buildFolderSelector = (selector) => {
-            origBuild(selector);
-            injectRecentsIntoFolderSelect(selector);
-        };
-
-        const destination = document.createElement('div');
-        destination.className = 'model-browser-destination';
-        destination.innerHTML = `
-            <div class="model-browser-destination-label"><span class="translate">Destination</span></div>
-            <div class="model-browser-destination-path"><span class="path"></span></div>
-        `;
-        const destinationPath = destination.querySelector('.path');
-        const isOldDropdown = folders.tagName === 'SELECT' && !modelDownloader.folderBrowser;
-        let newWrap = null;
-        let toggleBtn = null;
-        let inline = null;
-        let input = null;
-        let addBtn = null;
-        if (isOldDropdown) {
-            newWrap = document.createElement('div');
-            newWrap.className = 'model-browser-new-folder';
-            newWrap.innerHTML = `
-                <button type="button" class="basic-button model-browser-smallbtn translate">New Folder</button>
-                <span class="model-browser-new-folder-inline" style="display:none">
-                    <input type="text" class="auto-text" placeholder="SDXL/LoRAs/Characters" />
-                    <button type="button" class="basic-button model-browser-smallbtn translate">Add</button>
-                </span>
-            `;
-            toggleBtn = newWrap.querySelector('button');
-            inline = newWrap.querySelector('.model-browser-new-folder-inline');
-            input = inline.querySelector('input');
-            addBtn = inline.querySelectorAll('button')[0];
-        }
-
-        const updatePreview = () => {
-            const utils = window.ModelBrowser && window.ModelBrowser.Utils;
-            const type = modelDownloader.type ? modelDownloader.type.value : '';
-            const rootRaw = downloadRoots && downloadRoots[type] ? `${downloadRoots[type]}` : '';
-            const root = rootRaw ? toDisplayRoot(rootRaw) : normalizePath(type);
-            const folder = utils && utils.resolveSelectedFolder ? utils.resolveSelectedFolder(modelDownloader) : '';
-            const nameVal = modelDownloader.name ? (modelDownloader.name.value || '') : '';
-            const combined = `${root}/${folder ? folder + '/' : ''}${nameVal}`.replaceAll('\\', '/').replaceAll(/\/+/g, '/');
-            destinationPath.textContent = combined;
-        };
-
-        if (isOldDropdown) {
-            toggleBtn.onclick = () => {
-                inline.style.display = inline.style.display === 'none' ? 'inline-flex' : 'none';
-                if (inline.style.display !== 'none') {
-                    input.focus();
-                    input.select();
-                }
-            };
-
-            const addFolder = () => {
-                const raw = (input.value || '').trim().replaceAll('\\', '/');
-                if (!raw) {
-                    return;
-                }
-                const safe = raw.replaceAll(/\s+/g, '_').replaceAll(/\/+/g, '/').replace(/\/$/, '');
-                const has = [...folders.querySelectorAll('option')].some(o => o.value === safe);
-                if (!has) {
-                    const opt = document.createElement('option');
-                    opt.value = safe;
-                    opt.textContent = safe;
-                    folders.appendChild(opt);
-                }
-                folders.value = safe;
-                // Keep selectedFolder in sync too: resolveSelectedFolder() reads it once the folder tree UI is active.
-                if (window.modelDownloader) {
-                    modelDownloader.selectedFolder = safe;
-                    if (typeof modelDownloader.updateSelectedFolderDisplay === 'function') {
-                        modelDownloader.updateSelectedFolderDisplay();
-                    }
-                }
-                addRecent(safe);
-                updatePreview();
-            };
-            addBtn.onclick = addFolder;
-            input.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addFolder();
-                }
-            });
-        }
-        if (isOldDropdown) {
-            folders.addEventListener('change', () => {
-                addRecent(folders.value);
-                updatePreview();
-            });
-        }
-        else {
-            if (modelDownloader.selectFolder && !modelDownloader.selectFolder._modelBrowserWrapped) {
-                const origSelectFolder = modelDownloader.selectFolder.bind(modelDownloader);
-                const wrapped = (folderPath) => {
-                    origSelectFolder(folderPath);
-                    addRecent(folderPath);
-                    updatePreview();
-                };
-                wrapped._modelBrowserWrapped = true;
-                modelDownloader.selectFolder = wrapped;
-            }
-        }
-        if (modelDownloader.type) {
-            modelDownloader.type.addEventListener('change', updatePreview);
-        }
-        if (modelDownloader.name) {
-            modelDownloader.name.addEventListener('input', updatePreview);
-            modelDownloader.name.addEventListener('change', updatePreview);
-        }
-        if (modelDownloader.nameInput && !modelDownloader.nameInput._modelBrowserWrapped) {
-            const origNameInput = modelDownloader.nameInput.bind(modelDownloader);
-            const wrapped = () => {
-                origNameInput();
-                updatePreview();
-            };
-            wrapped._modelBrowserWrapped = true;
-            modelDownloader.nameInput = wrapped;
-        }
-        if (modelDownloader.urlInput && !modelDownloader.urlInput._modelBrowserWrapped) {
-            const origUrlInput = modelDownloader.urlInput.bind(modelDownloader);
-            const wrapped = () => {
-                origUrlInput();
-                updatePreview();
-            };
-            wrapped._modelBrowserWrapped = true;
-            modelDownloader.urlInput = wrapped;
-        }
-        if (isOldDropdown) {
-            folders.insertAdjacentElement('afterend', newWrap);
-            if (modelDownloader.name) {
-                modelDownloader.name.insertAdjacentElement('afterend', destination);
-            }
-            else {
-                newWrap.insertAdjacentElement('afterend', destination);
-            }
-            applyTranslations(newWrap);
-        }
-        else {
-            if (modelDownloader.name) {
-                modelDownloader.name.insertAdjacentElement('afterend', destination);
-            }
-            else {
-                folders.insertAdjacentElement('afterend', destination);
-            }
-        }
+        const destination = createDiv(null, 'model-browser-destination',
+            '<div class="model-browser-destination-label translate">Destination</div><div class="model-browser-destination-path"></div>');
+        modelDownloader.name.after(destination);
         applyTranslations(destination);
-        modelDownloader.reloadFolders();
-        updatePreview();
+        window.ModelBrowser.folders = new window.ModelBrowser.Components.FolderBrowser(modelDownloader, folder => {
+            const type = modelDownloader.type.value;
+            const root = downloadRoots?.[type];
+            destination.lastElementChild.textContent = [root ? toDisplayRoot(root) : type, folder, modelDownloader.name.value].filter(Boolean).join('/');
+        });
         return true;
     }
 
@@ -584,8 +383,7 @@
     }
 
     // Core's run() builds an ActiveModelDownload, which deletes the partial file on cancel, so take run() over for the
-    // resumable server-side downloader. This replaces folder_browser_injection.js's run() wrapper, which is safe because
-    // resolveSelectedFolder() reads the folder-browser state directly.
+    // resumable server-side downloader.
     function tryTakeOverDownloadRun() {
         if (!window.modelDownloader || typeof modelDownloader.run !== 'function') {
             return false;
