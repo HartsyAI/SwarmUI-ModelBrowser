@@ -20,7 +20,6 @@ public class ModelBrowser : Extension
     public override void OnPreInit()
     {
         ScriptFiles.Add("Assets/js/model_browser_utils.js");
-        ScriptFiles.Add("Assets/js/download_history.js");
         ScriptFiles.Add("Assets/js/downloads/download_manager.js");
         ScriptFiles.Add("Assets/js/folder_browser_injection.js");
         ScriptFiles.Add("Assets/js/providers/civitai.js");

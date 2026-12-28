@@ -738,10 +738,6 @@
     font-size: 0.95em;
 }
 
-.folder-item-wrapper {
-    margin-left: 0;
-}
-
 .folder-item {
     display: flex;
     align-items: center;
@@ -767,16 +763,6 @@
     cursor: pointer;
     user-select: none;
     font-size: 0.8em;
-}
-
-.folder-toggle-spacer {
-    display: inline-block;
-    width: 1.2rem;
-}
-
-.folder-icon {
-    margin: 0 0.5rem;
-    font-size: 1.1em;
 }
 
 .folder-name {

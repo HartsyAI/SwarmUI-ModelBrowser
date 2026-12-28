@@ -5,7 +5,7 @@
 A full-featured model browser for [SwarmUI](https://github.com/mcmonkeyprojects/SwarmUI)'s **Utilities > Model Downloader** tab. Search, preview, and download models from **CivitAI**, **Hugging Face**, and **Hartsy** without leaving SwarmUI or hand-typing a URL.
 
 > [!NOTE]
-> This extension enhances SwarmUI's built-in Model Downloader. It does not replace it. The manual URL download workflow on the left is still core SwarmUI, just reorganized and given a few extra conveniences (a folder browser, a destination preview). The model browser on the right is new.
+> SwarmUI's Model Downloader provides the manual URL form and CivitAI selectors. Model Browser adds provider search, destination browsing and a resumable server-side transfer manager. The extension handles downloads started from this tab.
 
 ## Table of Contents
 
@@ -50,7 +50,7 @@ A full-featured model browser for [SwarmUI](https://github.com/mcmonkeyprojects/
 - **Browse destination files** lists immediate subfolders and model files under the download root. Choose a directory to use it, or `..` to move up. Users with model visibility restrictions navigate through the filtered tree instead. Files are read-only.
 - **Destination preview**: a live path showing exactly where the file will land, updating as you change type/folder/name. It includes the extension and warns about existing files. It is shown relative to your model root (`LoRA/MyModel.safetensors`) rather than as an absolute path, so a shared instance does not print the server's filesystem layout to every user
 - **Clipboard paste button** for the URL field
-- **Auth error messages**: a download refused with a 401 or 403 shows the provider's own stated reason and which API key to set, using core SwarmUI's shared download error handling, plus a direct link to User Settings
+- **Auth error messages** include the available provider response and a link to User Settings for rejected API keys.
 - **Resumable downloads**: download state is persisted server-side, so a SwarmUI restart mid-download leaves it paused (not lost); pause, resume, retry, and clear all work per-download from the Downloads list under the manual downloader
 
 ### Performance
@@ -58,7 +58,7 @@ A full-featured model browser for [SwarmUI](https://github.com/mcmonkeyprojects/
 - Search results cached 60 seconds per provider/query to avoid redundant API calls
 - Hugging Face preview images cached 5 minutes on the server, and the last 100 kept in the browser
 - Per-provider concurrent request caps (3 for CivitAI/Hartsy, 5 for Hugging Face) so a burst of card renders can't hammer an upstream API
-- Model folder paths cached 30 seconds
+- The legacy download-roots endpoint caches paths for 30 seconds. Destination previews use the current server settings.
 
 ## Installation
 
@@ -162,7 +162,7 @@ Finished downloads turn green and can be **Dismiss**ed. They are hidden by defau
 
 **Notes:**
 - Preview images are fetched lazily with a multi-strategy lookup (a preview image in the repo's file listing, then common filenames, then the README), so a thumbnail may take a moment to appear or may not be available for every repo
-- File listings are filtered to model-relevant extensions (`.safetensors`, `.gguf`, `.ckpt`, etc.) and show file size
+- The picker and **Load all files** menu show `.safetensors`, `.sft` and `.gguf` files. The picker includes sizes when available.
 - An API token unlocks gated/private repos
 
 ## Configuration
@@ -313,7 +313,7 @@ Hugging Face images are fetched lazily and aren't guaranteed for every repo; Civ
 
 Contributions welcome. Before changing the UI, read [DESIGN.md](DESIGN.md): it matches SwarmUI's colors and classes. Areas that would help most:
 - Additional provider integrations
-- Download history and version tracking (planned; `Assets/js/download_history.js` reserves the namespace)
+- Installed-model history and version tracking
 - Improved model metadata display
 - Better error messages and user guidance
 

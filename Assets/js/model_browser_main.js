@@ -286,7 +286,7 @@
 <div class="model-browser-info-title translate">Manual Download</div>
 <ul class="model-browser-info-list">
   <li><b class="translate">Purpose:</b> <span class="translate">Download a model from a direct URL into Swarm's model folders.</span></li>
-  <li><b class="translate">Allowed files:</b> <code>.safetensors</code>, <code>.gguf</code>, <code>.ckpt</code>, <code>.pt</code>, <code>.sft</code>.</li>
+  <li><b class="translate">Allowed files:</b> <code>.safetensors</code>, <code>.gguf</code>, <code>.sft</code>.</li>
   <li><b class="translate">Metadata:</b> <span class="translate">CivitAI, Hugging Face and Hartsy links load their details automatically.</span></li>
   <li><b class="translate">Anything else:</b> <span class="translate">Must be a direct download URL, not the HTML page around it.</span></li>
 </ul>`;
@@ -334,20 +334,10 @@
         return true;
     }
 
-    function tryEmbedFeaturedModelsPanel() {
-        const comp = window.ModelBrowser && window.ModelBrowser.Components && window.ModelBrowser.Components.FeaturedModels;
-        if (!comp || typeof comp.tryEmbed !== 'function') {
-            return false;
-        }
-        return comp.tryEmbed();
-    }
-
-    function tryEmbedCivitaiBrowserPanel() {
-        const comp = window.ModelBrowser && window.ModelBrowser.Components && window.ModelBrowser.Components.Browser;
-        if (!comp || typeof comp.tryEmbed !== 'function') {
-            return false;
-        }
-        return comp.tryEmbed();
+    /** Mount each panel once its dependencies and markup are available. */
+    function tryEmbedPanels() {
+        const components = window.ModelBrowser.Components;
+        return components.Browser.tryEmbed() && components.FeaturedModels.tryEmbed();
     }
 
     // Core's run() builds an ActiveModelDownload, which deletes the partial file on cancel, so take run() over for the
@@ -377,7 +367,7 @@
         while (Date.now() - start < DOM_READY_TIMEOUT_MS) {
             const downloads = window.ModelBrowser && window.ModelBrowser.Downloads;
             const downloadsReady = downloads ? await downloads.init() : false;
-            if (tryEmbedDownloadsPanel() && tryEnhanceUrlUI() && tryEnhanceFolderUI() && tryTakeOverDownloadRun() && tryEmbedCivitaiBrowserPanel() && tryEmbedFeaturedModelsPanel() && downloadsReady) {
+            if (tryEmbedDownloadsPanel() && tryEnhanceUrlUI() && tryEnhanceFolderUI() && tryTakeOverDownloadRun() && tryEmbedPanels() && downloadsReady) {
                 break;
             }
             await new Promise(r => setTimeout(r, retryInterval));

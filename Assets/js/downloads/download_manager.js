@@ -167,7 +167,7 @@
         }
     }
 
-    /** Polls only while something is downloading; the other states do not change on the server by themselves. */
+    /** Poll active transfers. Returning to the tab also syncs changes from other tabs. */
     function reconcilePolling() {
         const anyActive = [...records.values()].some(r => r.state === 'downloading');
         if (anyActive && !pollTimer) {

@@ -4,9 +4,7 @@
     window.ModelBrowser = window.ModelBrowser || {};
     window.ModelBrowser.Components = window.ModelBrowser.Components || {};
 
-    function getProvider(id) {
-        return (window.ModelBrowser.Providers && window.ModelBrowser.Providers[id]) || null;
-    }
+    const getProvider = window.ModelBrowser.Utils.getProvider;
 
     /**
      * Create a popover menu for a model card and attach the hamburger button to the card.

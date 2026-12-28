@@ -626,18 +626,24 @@ public class HuggingFaceProvider : IModelBrowserProvider
             }
             JObject data = resp.ParseToJson();
             JArray files = [];
+            bool truncated = false;
             if (data["siblings"] is JArray siblings)
             {
                 foreach (JObject sib in siblings.OfType<JObject>())
                 {
-                    if (files.Count >= limit)
-                    {
-                        break;
-                    }
                     string rfilename = sib.Value<string>("rfilename") ?? "";
                     if (string.IsNullOrWhiteSpace(rfilename))
                     {
                         continue;
+                    }
+                    if (!ImageFileHelper.IsModelFileExtension(Path.GetExtension(rfilename)))
+                    {
+                        continue;
+                    }
+                    if (files.Count >= limit)
+                    {
+                        truncated = true;
+                        break;
                     }
                     string dl = BuildResolveUrl(modelId, rfilename);
                     if (string.IsNullOrWhiteSpace(dl))
@@ -658,7 +664,7 @@ public class HuggingFaceProvider : IModelBrowserProvider
                     ["success"] = true,
                     ["modelId"] = modelId,
                     ["files"] = files,
-                    ["truncated"] = siblings.Count > files.Count
+                    ["truncated"] = truncated
                 };
             }
             return new JObject()

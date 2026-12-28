@@ -269,7 +269,7 @@ public static class ImageFileHelper
 
     public static readonly HashSet<string> ModelFileExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".safetensors", ".gguf", ".sft", ".ckpt", ".pt", ".bin", ".zip"
+        ".safetensors", ".gguf", ".sft"
     };
 
     /// <summary>Returns true if the given file extension is a recognized image format.</summary>

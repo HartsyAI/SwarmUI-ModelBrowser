@@ -6,9 +6,7 @@
 
     let cardRenderId = 0;
 
-    function getProvider(id) {
-        return (window.ModelBrowser.Providers && window.ModelBrowser.Providers[id]) || null;
-    }
+    const getProvider = window.ModelBrowser.Utils.getProvider;
 
     /** Builds the (optional) version select and lazy format picker row for a card, wired into the shared selection object. */
     function buildVariantRow(variantRow, item, provider, selection, applySelectionToDom) {
