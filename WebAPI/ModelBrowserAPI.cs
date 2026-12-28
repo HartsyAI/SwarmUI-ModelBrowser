@@ -37,6 +37,7 @@ public static class ModelBrowserAPI
         API.RegisterAPICall(ModelBrowserHartsyVersions, false, ModelBrowser.PermModelBrowserBrowse);
         API.RegisterAPICall(ModelBrowserHartsyModelDetails, false, ModelBrowser.PermModelBrowserBrowse);
         API.RegisterAPICall(ModelBrowserListDownloads, false, ModelBrowser.PermModelBrowser);
+        API.RegisterAPICall(ModelBrowserDestination, false, Permissions.DownloadModels);
         API.RegisterAPICall(ModelBrowserStartDownload, false, Permissions.DownloadModels);
         API.RegisterAPICall(ModelBrowserResumeDownload, false, Permissions.DownloadModels);
         API.RegisterAPICall(ModelBrowserCancelDownload, false, Permissions.DownloadModels);
@@ -248,6 +249,18 @@ public static class ModelBrowserAPI
         return Task.FromResult(DownloadManager.ListForUser(session, includeImages));
     }
 
+    /// <summary>Previews a download or lists the current destination without creating directories.</summary>
+    [API.APIDescription("Preview a destination or list its folders and model files.", "\"success\": true, \"path\": \"LoRA/Example.safetensors\", \"exists\": false")]
+    public static Task<JObject> ModelBrowserDestination(Session session,
+        [API.APIParameter("Model type.")] string type,
+        [API.APIParameter("Whether to use GGUF routing.")] bool gguf = false,
+        [API.APIParameter("Selected relative folder.")] string folder = "",
+        [API.APIParameter("Save as name.")] string name = "",
+        [API.APIParameter("List this folder instead of resolving a filename.")] bool list = false)
+    {
+        return Task.FromResult(DownloadManager.InspectDestination(session, type, gguf, folder, name, list));
+    }
+
     /// <summary>Starts a new resumable model download. Progress, pause, and resume state are tracked server-side and survive page reloads.</summary>
     [API.APIDescription("Starts a new resumable model download.", "\"success\": true, \"download\": { \"id\": \"...\", \"state\": \"downloading\", ... }")]
     public static Task<JObject> ModelBrowserStartDownload(Session session,
@@ -255,9 +268,10 @@ public static class ModelBrowserAPI
         [API.APIParameter("The model's sub-type, eg `Stable-Diffusion`, `LoRA`, etc.")] string type,
         [API.APIParameter("The filename to use for the model.")] string name,
         [API.APIParameter("Optional raw text of JSON metadata to inject into the model.")] string metadata = null,
-        [API.APIParameter("Optional preview image (URL or data URI) to inject as the model thumbnail.")] string image = null)
+        [API.APIParameter("Optional preview image (URL or data URI) to inject as the model thumbnail.")] string image = null,
+        [API.APIParameter("Optional selected path relative to the model root.")] string folder = "")
     {
-        return Task.FromResult(DownloadManager.Start(session, url, type, name, metadata, image));
+        return Task.FromResult(DownloadManager.Start(session, url, type, name, metadata, image, folder));
     }
 
     /// <summary>Resumes a paused or errored download from its last saved byte offset.</summary>

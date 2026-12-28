@@ -236,20 +236,122 @@ public static class DownloadManager
         return true;
     }
 
-    /// <summary>Mirrors core `DoModelDownloadWS`'s extension/folder resolution exactly, so files land in the same place core would put them.</summary>
-    private static (string Extension, string Folder) ResolveExtensionAndFolder(T2IModelHandler handler, string type, string url)
+    /// <summary>Resolve both the core Diffusion-Models alias and the GGUF routing hint.</summary>
+    private static bool TryGetRoot(string type, bool gguf, out string root, out string handlerType)
     {
-        string extension = "safetensors";
-        string folder = handler.DownloadFolderPath;
-        if (url.EndsWith(".gguf"))
+        handlerType = type == "Diffusion-Models" ? "Stable-Diffusion" : type;
+        root = null;
+        if (!Program.T2IModelSets.TryGetValue(handlerType, out T2IModelHandler handler) || string.IsNullOrWhiteSpace(handler.DownloadFolderPath))
         {
-            extension = "gguf";
-            if (type == "Stable-Diffusion")
+            return false;
+        }
+        root = handler.DownloadFolderPath;
+        if (type == "Diffusion-Models" || (gguf && handlerType == "Stable-Diffusion"))
+        {
+            root = Path.GetFullPath(Path.Combine(root, "..", "diffusion_models"));
+        }
+        return true;
+    }
+
+    /// <summary>Walk only ordinary child directories below the configured model root.</summary>
+    private static bool ValidFolder(string root, string folder)
+    {
+        if (folder == "")
+        {
+            return true;
+        }
+        if (folder is null || Path.IsPathRooted(folder))
+        {
+            return false;
+        }
+        foreach (string part in folder.Split('/'))
+        {
+            if (string.IsNullOrWhiteSpace(part) || part is "." or ".." || part != part.Trim() || part.EndsWith('.')
+                || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || part.Contains('\\') || part.Contains(':'))
             {
-                folder += "/../diffusion_models";
+                return false;
+            }
+            root = Path.Combine(root, part);
+            DirectoryInfo directory = new(root);
+            if (directory.LinkTarget is not null || (directory.Exists && directory.Attributes.HasFlag(FileAttributes.ReparsePoint)) || File.Exists(root))
+            {
+                return false;
             }
         }
-        return (extension, folder);
+        return true;
+    }
+
+    /// <summary>Keep picked folder names intact and apply core filename cleanup to Save as, including any nested path.</summary>
+    private static string DestinationName(string folder, string name)
+    {
+        string clean = Utilities.StrictFilenameClean(name.Replace(' ', '_'));
+        return string.IsNullOrEmpty(folder) || clean.Length == 0 ? clean : $"{folder}/{clean}";
+    }
+
+    /// <summary>Return a relative preview or list a single level of the selected model destination.</summary>
+    public static JObject InspectDestination(Session session, string type, bool gguf, string folder, string name, bool list)
+    {
+        if (!session.User.HasPermission(Permissions.FundamentalModelAccess) || !TryGetRoot(type, gguf, out string root, out _))
+        {
+            return new JObject { ["error"] = "Model destination unavailable." };
+        }
+        try
+        {
+            if (!ValidFolder(root, folder))
+            {
+                return new JObject { ["error"] = "Invalid destination folder." };
+            }
+            string label = new DirectoryInfo(root).Name;
+            if (!list)
+            {
+                string target = DestinationName(folder, name);
+                string relative = target.Length == 0 ? folder : $"{target}.{(gguf ? "gguf" : "safetensors")}";
+                if (target.Length > 0 && (!session.User.IsAllowedModel(target) || !session.User.IsAllowedModel(relative)
+                    || !ValidFolder(root, target.Contains('/') ? target[..target.LastIndexOf('/')] : "")))
+                {
+                    return new JObject { ["error"] = "Invalid model destination." };
+                }
+                return new JObject
+                {
+                    ["success"] = true,
+                    ["path"] = $"{label}/{relative}",
+                    ["exists"] = target.Length > 0 && File.Exists(Path.Combine(root, relative))
+                };
+            }
+            List<string> files = [];
+            List<string> folders = [];
+            DirectoryInfo directory = new(Path.Combine(root, folder));
+            if (directory.Exists)
+            {
+                foreach (FileSystemInfo item in directory.EnumerateFileSystemInfos())
+                {
+                    if (item.Attributes.HasFlag(FileAttributes.ReparsePoint) || item.Name.StartsWith('.'))
+                    {
+                        continue;
+                    }
+                    string relative = folder.Length == 0 ? item.Name : $"{folder}/{item.Name}";
+                    if (item is DirectoryInfo)
+                    {
+                        // Restricted accounts navigate only folders already represented by their filtered model inventory.
+                        if (session.User.IsAllowedAllModels)
+                        {
+                            folders.Add(item.Name);
+                        }
+                    }
+                    else if ((item.Extension.ToLowerFast() is ".safetensors" or ".sft" or ".gguf") && session.User.IsAllowedModel(relative))
+                    {
+                        files.Add(item.Name);
+                    }
+                }
+            }
+            folders.Sort(StringComparer.OrdinalIgnoreCase);
+            files.Sort(StringComparer.OrdinalIgnoreCase);
+            return new JObject { ["success"] = true, ["folders"] = new JArray(folders), ["files"] = new JArray(files) };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return new JObject { ["error"] = "Could not read this model destination." };
+        }
     }
 
     /// <summary>Applies per-host auth (Civitai token, Hugging Face bearer, Hartsy key) and returns the hint shown if the host
@@ -276,26 +378,36 @@ public static class DownloadManager
     }
 
     /// <summary>Starts a new download, or returns `{ error }` for a bad URL, refused name, unknown type or occupied destination.</summary>
-    public static JObject Start(Session session, string url, string type, string name, string metadata, string image)
+    public static JObject Start(Session session, string url, string type, string name, string metadata, string image, string folder = "")
     {
         if (string.IsNullOrWhiteSpace(url) || (!url.StartsWith("http://") && !url.StartsWith("https://")))
         {
             return new JObject() { ["error"] = "Invalid URL." };
         }
-        name = Utilities.StrictFilenameClean(name.Replace(' ', '_'));
+        bool gguf = url.EndsWith(".gguf");
+        if (!TryGetRoot(type, gguf, out string root, out string handlerType))
+        {
+            return new JObject { ["error"] = "Invalid type." };
+        }
+        type = handlerType;
+        name = DestinationName(folder, name);
+        if (name.Length == 0 || !ValidFolder(root, name.Contains('/') ? name[..name.LastIndexOf('/')] : ""))
+        {
+            return new JObject { ["error"] = "Invalid model destination." };
+        }
         if (ModelsAPI.TryGetRefusalForModel(session, name, out JObject refusal))
         {
             return refusal;
         }
-        if (!Program.T2IModelSets.TryGetValue(type, out T2IModelHandler handler))
+        string extension = gguf ? "gguf" : "safetensors";
+        if (!session.User.IsAllowedModel($"{name}.{extension}"))
         {
-            return new JObject() { ["error"] = "Invalid type." };
+            return new JObject { ["error"] = "Model not found." };
         }
-        (string extension, string folder) = ResolveExtensionAndFolder(handler, type, url);
-        string outPath = $"{folder}/{name}.{extension}";
+        string outPath = $"{root}/{name}.{extension}";
         if (File.Exists(outPath))
         {
-            return new JObject() { ["error"] = $"A model already exists at '{outPath}' - rename it or choose a different destination." };
+            return new JObject() { ["error"] = $"A model already exists at '{name}.{extension}' - rename it or choose a different destination." };
         }
         // SwarmUI shows a sidecar thumbnail only as a data URI and ignores a plain URL, so only a data URI is written. A URL
         // would also replace the thumbnail the sidecar already carries.
@@ -337,13 +449,13 @@ public static class DownloadManager
             // A finished download whose file is gone from disk must not block a new one. A finished file still on disk is refused above.
             if (Records.Values.Any(r => r.UserId == session.User.UserID && r.State != DownloadState.Completed && string.Equals(r.OutPath, outPath, StringComparison.OrdinalIgnoreCase)))
             {
-                return new JObject() { ["error"] = $"A download to '{outPath}' already exists - resume or clear it from the Downloads panel first." };
+                return new JObject() { ["error"] = $"A download to '{name}.{extension}' already exists - resume or clear it from the Downloads panel first." };
             }
             // Only one of two transfers to a path can be moved into place, so wait for another user's running one. Their paused
             // downloads do not block, since each download has its own part file.
             if (Records.Values.Any(r => r.State == DownloadState.Downloading && string.Equals(r.OutPath, outPath, StringComparison.OrdinalIgnoreCase)))
             {
-                return new JObject() { ["error"] = $"Another user is downloading a model to '{outPath}' right now. Try again once it finishes." };
+                return new JObject() { ["error"] = $"Another user is downloading a model to '{name}.{extension}' right now. Try again once it finishes." };
             }
             Records[rec.Id] = rec;
         }

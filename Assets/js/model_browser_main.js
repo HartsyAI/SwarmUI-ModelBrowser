@@ -4,64 +4,36 @@
     const DOM_READY_TIMEOUT_MS = 15000;
     const DOM_RETRY_INTERVAL_INITIAL_MS = 100;
     const DOM_RETRY_INTERVAL_MAX_MS = 1000;
-    const DOWNLOAD_ROOTS_ATTEMPTS = 5;
-    let downloadRoots = null;
 
-    async function loadDownloadRoots() {
-        const utils = window.ModelBrowser && window.ModelBrowser.Utils;
-        if (downloadRoots || !utils || typeof utils.genericRequestAsync !== 'function') {
-            return;
-        }
-        for (let attempt = 1; attempt <= DOWNLOAD_ROOTS_ATTEMPTS && !downloadRoots; attempt++) {
-            try {
-                const resp = await utils.genericRequestAsync('ModelBrowserGetDownloadRoots', {});
-                if (resp && resp.success && resp.roots) {
-                    downloadRoots = resp.roots;
-                    return;
+    /** Resolve against the same root and filename rules used when the transfer starts. */
+    function destinationPreview(destination) {
+        let revision = 0;
+        let timer;
+        const path = destination.querySelector('.model-browser-destination-path');
+        const warning = destination.querySelector('[role="status"]');
+        return folder => {
+            const request = ++revision;
+            clearTimeout(timer);
+            const type = modelDownloader.type.value;
+            const name = modelDownloader.name.value;
+            const gguf = modelDownloader.url.value.endsWith('.gguf');
+            path.textContent = [type, folder, name].filter(Boolean).join('/');
+            warning.textContent = '';
+            timer = setTimeout(async () => {
+                try {
+                    const result = await window.ModelBrowser.Utils.genericRequestAsync('ModelBrowserDestination', { type, folder, name, gguf });
+                    if (request === revision && result?.success) {
+                        path.textContent = result.path;
+                        warning.textContent = result.exists ? translate('A model already exists here. Choose another folder or name.') : '';
+                    }
                 }
-                console.warn(`[ModelBrowser] Download roots not loaded (attempt ${attempt}):`, resp && resp.error);
-            }
-            catch (e) {
-                console.warn(`[ModelBrowser] Download roots request failed (attempt ${attempt}):`, e);
-            }
-            if (attempt < DOWNLOAD_ROOTS_ATTEMPTS) {
-                await new Promise(r => setTimeout(r, 500 * attempt));
-            }
-        }
-    }
-
-    let cachedRootTrim = null;
-
-    function normalizePath(path) {
-        return `${path || ''}`.replaceAll('\\', '/').replaceAll(/\/+/g, '/').replace(/\/$/, '');
-    }
-
-    function getRootTrim() {
-        if (cachedRootTrim !== null) {
-            return cachedRootTrim;
-        }
-        const paths = Object.values(downloadRoots || {}).map(normalizePath).filter(p => p);
-        if (!paths.length) {
-            return '';
-        }
-        if (paths.length === 1) {
-            const parts = paths[0].split('/');
-            cachedRootTrim = parts.slice(0, Math.max(0, parts.length - 2)).join('/');
-            return cachedRootTrim;
-        }
-        const split = paths.map(p => p.split('/'));
-        let shared = 0;
-        while (split.every(parts => parts[shared] !== undefined && parts[shared] === split[0][shared])) {
-            shared++;
-        }
-        cachedRootTrim = shared < 1 ? '' : split[0].slice(0, shared - 1).join('/');
-        return cachedRootTrim;
-    }
-
-    function toDisplayRoot(absoluteRoot) {
-        const root = normalizePath(absoluteRoot);
-        const trim = getRootTrim();
-        return trim && root.startsWith(`${trim}/`) ? root.slice(trim.length + 1) : root;
+                catch {
+                    if (request === revision) {
+                        warning.textContent = translate('Destination could not be verified.');
+                    }
+                }
+            }, 250);
+        };
     }
 
     /** Mount one destination picker after the session and core controls are ready. */
@@ -73,14 +45,10 @@
             return false;
         }
         const destination = createDiv(null, 'model-browser-destination',
-            '<div class="model-browser-destination-label translate">Destination</div><div class="model-browser-destination-path"></div>');
+            '<div class="model-browser-destination-label translate">Destination</div><div class="model-browser-destination-path"></div><div role="status"></div>');
         modelDownloader.name.after(destination);
         applyTranslations(destination);
-        window.ModelBrowser.folders = new window.ModelBrowser.Components.FolderBrowser(modelDownloader, folder => {
-            const type = modelDownloader.type.value;
-            const root = downloadRoots?.[type];
-            destination.lastElementChild.textContent = [root ? toDisplayRoot(root) : type, folder, modelDownloader.name.value].filter(Boolean).join('/');
-        });
+        window.ModelBrowser.folders = new window.ModelBrowser.Components.FolderBrowser(modelDownloader, destinationPreview(destination));
         return true;
     }
 
@@ -404,7 +372,6 @@
     }
 
     async function modelBrowserInit() {
-        await loadDownloadRoots();
         const start = Date.now();
         let retryInterval = DOM_RETRY_INTERVAL_INITIAL_MS;
         while (Date.now() - start < DOM_READY_TIMEOUT_MS) {

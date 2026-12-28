@@ -31,9 +31,23 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
     font-size: 90%;
     color: var(--text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+}
+
+.model-browser-files > div {
+    display: grid;
+    gap: 0.3rem;
+    overflow-wrap: anywhere;
+    padding: 0.5rem;
+}
+
+.model-browser-files button {
+    text-align: left;
+    white-space: normal;
+}
+
+.model-browser-destination [role="status"] {
+    color: var(--red);
 }
 
 .model-browser-downloads-card {
