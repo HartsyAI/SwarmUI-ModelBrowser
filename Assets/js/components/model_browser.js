@@ -189,6 +189,9 @@
                 }
                 providerSelect.appendChild(opt);
             }
+            const savedFilters = new Map();
+            let searchId = 0;
+            let providerChange = 0;
             const state = {
                 inflight: false,
                 providerId: providerSelect.value || providers[0].id,
@@ -213,7 +216,7 @@
                 return !!(state.lastQuery && state.lastQuery.trim().length);
             };
 
-            const updateProviderUI = async () => {
+            const updateProviderUI = async (change, saved) => {
                 const prov = getProvider(state.providerId);
                 const isFilterable = !!(prov && prov.supportsFilters);
                 const isNsfw = !!(prov && prov.supportsNsfw);
@@ -235,9 +238,15 @@
                         const archOptions = await prov.getArchitectureOptions();
                         const formatted = archOptions.map(a => (typeof a === 'string') ? { value: a, label: a } : a);
                         const defaultArch = prov.getDefaultArchitecture ? await prov.getDefaultArchitecture() : 'All';
-                        populateSelect(baseModelFilter, formatted, defaultArch);
+                        if (change !== providerChange) {
+                            return;
+                        }
+                        populateSelect(baseModelFilter, formatted, saved?.base || defaultArch);
                     }
                     catch {
+                        if (change !== providerChange) {
+                            return;
+                        }
                         populateSelect(baseModelFilter, [{ value: 'All', label: 'All' }], 'All', true);
                     }
                 }
@@ -247,6 +256,9 @@
                     if (prov.getTypeOptions && prov.getBaseModelOptions) {
                         try {
                             const [typeOpts, baseOpts] = await Promise.all([prov.getTypeOptions(), prov.getBaseModelOptions()]);
+                            if (change !== providerChange) {
+                                return;
+                            }
                             populateSelect(typeFilter, typeOpts, state.lastType || 'LORA');
                             populateSelect(baseModelFilter, baseOpts, state.lastBaseModel || 'All');
                         }
@@ -259,6 +271,10 @@
                     populateSelect(typeFilter, prov.getPipelineTagOptions ? prov.getPipelineTagOptions() : [], 'All');
                     populateSelect(baseModelFilter, prov.getLibraryOptions ? prov.getLibraryOptions() : [], 'All');
                 }
+                if (saved) {
+                    typeFilter.value = saved.type;
+                    baseModelFilter.value = saved.base;
+                }
                 sortFilter.disabled = !isFilterable;
                 if (prov && prov.id === 'hartsy') {
                     populateSelect(sortFilter, hartsySortOptions, 'downloads', true);
@@ -269,6 +285,9 @@
                 }
                 else if (prov && prov.id === 'huggingface') {
                     populateSelect(sortFilter, prov.getSortOptions ? prov.getSortOptions() : [], 'downloads', true);
+                }
+                if (saved) {
+                    sortFilter.value = saved.sort;
                 }
                 const supportsPeriod = !!(prov && prov.supportsPeriod);
                 periodFilter.style.display = supportsPeriod ? '' : 'none';
@@ -315,13 +334,8 @@
                 applyTranslations(resultsEl);
             };
 
-            // A search requested while one runs is queued, not dropped, so a Search click right after a filter change still runs.
-            let queuedSearch = null;
             const runSearch = async (setPage = null) => {
-                if (state.inflight) {
-                    queuedSearch = { setPage };
-                    return;
-                }
+                const request = ++searchId;
                 const prov = getProvider(state.providerId);
                 if (!prov) {
                     return;
@@ -336,6 +350,9 @@
                 const newTag = isCivitai ? (tagInput.value || '').trim() : '';
                 const newGenOnly = isCivitai && !!genOnlyToggle.checked;
                 const newFromPlatform = isCivitai && !!fromPlatformToggle.checked;
+                savedFilters.set(prov.id, { query: newQuery, type: newType, base: newBaseModel, sort: newSort,
+                    period: newPeriod, tag: newTag, nsfw: newNsfw, generation: newGenOnly, platform: newFromPlatform });
+                state.hasMore = false;
                 const filterable = !!prov.supportsFilters;
                 const periodable = !!prov.supportsPeriod;
                 const filtersChanged =
@@ -403,6 +420,9 @@
                         supportsGeneration: state.lastSupportsGeneration,
                         fromPlatform: state.lastFromPlatform
                     });
+                    if (request !== searchId) {
+                        return;
+                    }
                     if (!resp || resp.error || !resp.success) {
                         statusEl.textContent = resp && resp.error ? `${resp.error}` : translate('Failed to load.');
                         render([]);
@@ -433,6 +453,9 @@
                     }
                 }
                 catch {
+                    if (request !== searchId) {
+                        return;
+                    }
                     statusEl.textContent = translate('Failed to load.');
                     render([]);
                     state.hasNextCursor = false;
@@ -440,18 +463,32 @@
                 }
                 state.inflight = false;
                 updatePager();
-                if (queuedSearch) {
-                    const next = queuedSearch;
-                    queuedSearch = null;
-                    runSearch(next.setPage);
-                }
             };
 
-            providerSelect.onchange = async () => {
-                state.providerId = providerSelect.value || state.providerId;
-                await updateProviderUI();
-                runSearch(1);
+            const switchProvider = async () => {
+                const change = ++providerChange;
+                ++searchId;
+                clearTimeout(tagSuggestTimer);
+                tagSuggestions.replaceChildren();
+                const id = providerSelect.value;
+                const saved = savedFilters.get(id);
+                Object.assign(state, { providerId: id, cursor: '', cursorStack: [], hasNextCursor: false, nextCursor: '',
+                    page: 1, totalPages: 1, hasMore: false, inflight: true, lastType: saved?.type || 'LORA',
+                    lastBaseModel: saved?.base || 'All', lastSort: saved?.sort || 'Most Downloaded', lastPeriod: saved?.period || 'AllTime' });
+                query.value = saved?.query || '';
+                tagInput.value = saved?.tag || '';
+                nsfwToggle.checked = !!saved?.nsfw;
+                genOnlyToggle.checked = !!saved?.generation;
+                fromPlatformToggle.checked = !!saved?.platform;
+                resultsEl.replaceChildren();
+                statusEl.textContent = translate('Loading...');
+                updatePager();
+                await updateProviderUI(change, saved);
+                if (change === providerChange) {
+                    runSearch(1);
+                }
             };
+            providerSelect.onchange = switchProvider;
             searchBtn.onclick = () => runSearch(1);
             query.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
@@ -482,6 +519,7 @@
                 if (tagSuggestTimer) {
                     clearTimeout(tagSuggestTimer);
                 }
+                const change = providerChange;
                 tagSuggestTimer = setTimeout(async () => {
                     const term = (tagInput.value || '').trim();
                     if (term.length < 2) {
@@ -491,6 +529,9 @@
                         return;
                     }
                     const tags = await prov.suggestTags(term);
+                    if (change !== providerChange || tagInput.value.trim() !== term) {
+                        return;
+                    }
                     while (tagSuggestions.firstChild) {
                         tagSuggestions.removeChild(tagSuggestions.firstChild);
                     }
@@ -548,10 +589,7 @@
             const rightCol = wrapper.querySelector('.model-browser-col-right');
             (rightCol || main).appendChild(card);
             applyTranslations(card);
-            updateProviderUI().then(() => {
-                updatePager();
-                runSearch(1);
-            });
+            switchProvider();
             return true;
         }
     };

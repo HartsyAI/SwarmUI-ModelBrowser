@@ -13,6 +13,8 @@
     const cardEls = new Map();
     let pollTimer = null;
     let zone = null;
+    let revision = 0;
+    let polling = false;
 
     function utils() {
         return window.ModelBrowser && window.ModelBrowser.Utils;
@@ -181,6 +183,7 @@
         if (!rec || !ensureZone()) {
             return;
         }
+        revision++;
         records.set(rec.id, rec);
         updateCard(rec);
         reconcilePolling();
@@ -207,9 +210,21 @@
     }
 
     async function pollOnce() {
-        const resp = await call('ModelBrowserListDownloads', {});
-        if (resp && resp.success) {
-            applyList(resp.downloads || []);
+        if (polling) {
+            return;
+        }
+        polling = true;
+        const before = revision;
+        try {
+            const resp = await call('ModelBrowserListDownloads', {});
+            if (before === revision && resp && resp.success) {
+                applyList(resp.downloads || []);
+                return true;
+            }
+            return false;
+        }
+        finally {
+            polling = false;
         }
     }
 
@@ -217,6 +232,9 @@
         const resp = await call('ModelBrowserCancelDownload', { id });
         if (resp && resp.download) {
             setRecord(resp.download);
+        }
+        else {
+            showFailure(resp?.error || translate('Could not pause the download.'));
         }
     }
 
@@ -228,6 +246,7 @@
 
     /** Drops a download from the panel, eg once it is cleared, or when another tab already cleared it. */
     function forget(id) {
+        revision++;
         records.delete(id);
         removeCard(id);
         reconcilePolling();
@@ -299,10 +318,14 @@
         if (!ensureZone()) {
             return false;
         }
-        const resp = await call('ModelBrowserListDownloads', {});
-        if (resp && resp.success) {
-            applyList(resp.downloads || []);
+        if (!await pollOnce()) {
+            return false;
         }
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) {
+                pollOnce();
+            }
+        });
         initialized = true;
         return true;
     }

@@ -347,6 +347,8 @@
                 origUrlInput();
                 return;
             }
+            // Core normally invalidates pending CivitAI metadata and preview callbacks in urlInput().
+            modelDownloader.urlRequestId++;
             modelDownloader.metadataZone.innerHTML = '';
             modelDownloader.metadataZone.dataset.raw = '';
             delete modelDownloader.metadataZone.dataset.image;
