@@ -180,11 +180,12 @@
     }
 
     let refreshTimer;
+    let receivedList = false;
 
     /** Refresh Swarm's model inventory once for a burst of completed transfers. */
     function remember(rec) {
         const previous = records.get(rec.id);
-        if (rec.state === 'completed' && previous?.state !== 'completed' && (previous || initialized)) {
+        if (rec.state === 'completed' && previous?.state !== 'completed' && (previous || receivedList)) {
             clearTimeout(refreshTimer);
             refreshTimer = setTimeout(() => refreshParameterValues(true), 500);
         }
@@ -230,6 +231,7 @@
             const resp = await call('ModelBrowserListDownloads', { includeImages });
             if (before === revision && resp && resp.success) {
                 applyList(resp.downloads || []);
+                receivedList = true;
                 return true;
             }
             return false;

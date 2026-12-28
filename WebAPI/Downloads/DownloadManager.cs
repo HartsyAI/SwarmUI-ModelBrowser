@@ -497,7 +497,7 @@ public static class DownloadManager
         if (isResume)
         {
             request.Headers.Range = new RangeHeaderValue(rec.DownloadedBytes, null);
-            // If-Range takes a strong ETag or a date; RunDownloadAsync does not resume a file it has no usable validator for.
+            // If-Range takes a strong ETag or a date; RunDownloadAsync restarts if neither is available.
             string ifRange = HasStrongEtag(rec) ? rec.ETag : rec.LastModified;
             if (!string.IsNullOrEmpty(ifRange))
             {
@@ -606,22 +606,20 @@ public static class DownloadManager
             {
                 throw new SwarmReadableErrorException("Failed to download: the server sent a different part of the file than requested.");
             }
-            // A fresh copy replaces both validators, since the old ones describe the old file.
-            string etag = response.Headers.ETag?.ToString();
-            string lastModified = response.Content.Headers.LastModified?.ToString("R");
-            rec.ETag = isResume ? (etag ?? rec.ETag) : etag;
-            rec.LastModified = isResume ? (lastModified ?? rec.LastModified) : lastModified;
             long? reportedTotal = response.StatusCode == HttpStatusCode.PartialContent ? response.Content.Headers.ContentRange?.Length : response.Content.Headers.ContentLength;
-            if (reportedTotal.HasValue && reportedTotal.Value > 0)
+            if (response.StatusCode == HttpStatusCode.PartialContent && (!reportedTotal.HasValue || (isResume && rec.TotalBytes > 0 && reportedTotal != rec.TotalBytes)))
             {
-                rec.TotalBytes = reportedTotal.Value;
+                throw new SwarmReadableErrorException("The server returned an inconsistent total size. Clear this download and start again.");
             }
             long lastPersistMs = Environment.TickCount64;
             long lastSpeedSampleMs = Environment.TickCount64;
             long bytesAtLastSample = rec.DownloadedBytes;
             using (FileStream file = new(rec.PartPath, isResume ? FileMode.Append : FileMode.Create, FileAccess.Write))
             {
-                // Truncate a superseded part before persisting the replacement file's validators.
+                // Opening the file must succeed before a replacement's validators can describe the part on disk.
+                rec.ETag = response.Headers.ETag?.ToString() ?? (isResume ? rec.ETag : null);
+                rec.LastModified = response.Content.Headers.LastModified?.ToString("R") ?? (isResume ? rec.LastModified : null);
+                rec.TotalBytes = reportedTotal ?? 0;
                 rec.UpdatedAtMs = NowMs();
                 SaveRecord(rec);
                 using Stream stream = await response.Content.ReadAsStreamAsync(linked.Token);
@@ -721,9 +719,9 @@ public static class DownloadManager
             rec.TransientNote = "The model was saved, but writing its metadata or refreshing the model list failed. See the server log.";
             Logs.Warning($"[ModelBrowser] download '{rec.Name}' was saved, but finishing its setup failed: {ex.ReadableString()}");
         }
-        rec.State = DownloadState.Completed;
         rec.PerSecond = 0;
         rec.UpdatedAtMs = NowMs();
+        rec.State = DownloadState.Completed;
         SaveRecord(rec);
     }
 
