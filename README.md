@@ -116,7 +116,7 @@ Finished downloads turn green and can be **Dismiss**ed. They are hidden by defau
 | Provider | Search | Filters | NSFW | Pagination | API Key |
 |----------|--------|---------|------|------------|---------|
 | **Hartsy** | Yes | Architecture, tags, sort | No | Page-based | Optional |
-| **CivitAI** | Yes | Type, base model, sort, period, tag, username | Yes (permission-gated) | Cursor (searches) / page (browse) | Optional |
+| **CivitAI** | Yes | Type, base model, sort, period, tag, username | Yes (permission-gated) | Cursor or page | Optional |
 | **Hugging Face** | Yes | Pipeline tag, library, sort, author | No | Cursor-based | Optional |
 
 ### Hartsy
@@ -147,7 +147,7 @@ Finished downloads turn green and can be **Dismiss**ed. They are hidden by defau
 **Filters:** type (Checkpoint, LoRA, VAE, ControlNet, etc.), base model, sort, time period, tag, username (also parseable straight out of `@username` in the search box).
 
 **Notes:**
-- Browsing without a search query uses page-based pagination; searching by name uses CivitAI's cursor-based pagination
+- Browsing and search follow CivitAI’s next cursor when available, with numbered pages for page-based results
 - NSFW results need the `model_browser_nsfw` permission and the NSFW checkbox (see [NSFW filtering](#nsfw-filtering)), and are fetched from `civitai.red` instead of `civitai.com`
 - An API key unlocks gated/early-access models and raises rate limits
 - A card's default file is the version's primary file when it is `.safetensors`, `.sft` or `.gguf`, else the version's first file of those types; bundled VAE and text encoder files are skipped, as core does

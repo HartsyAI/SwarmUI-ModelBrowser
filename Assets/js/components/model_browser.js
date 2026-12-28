@@ -193,25 +193,11 @@
             const state = {
                 inflight: false,
                 providerId: providerSelect.value || providers[0].id,
-                cursor: '', cursorStack: [], hasNextCursor: false, nextCursor: '',
+                cursorMode: false, cursor: '', cursorStack: [], hasNextCursor: false, nextCursor: '',
                 page: 1, totalPages: 1, hasMore: false,
                 lastQuery: '', lastType: 'LORA', lastBaseModel: 'All',
                 lastSort: 'Most Downloaded', lastPeriod: 'AllTime', lastIncludeNsfw: false,
                 lastTag: '', lastSupportsGeneration: false, lastFromPlatform: false
-            };
-
-            const isProviderCursorPaged = () => {
-                const prov = getProvider(state.providerId);
-                if (!prov) {
-                    return false;
-                }
-                if (prov.id === 'hartsy') {
-                    return false;
-                }
-                if (prov.id !== 'civitai') {
-                    return true;
-                }
-                return !!(state.lastQuery && state.lastQuery.trim().length);
             };
 
             const updateProviderUI = async (change, saved) => {
@@ -310,7 +296,7 @@
 
             const updatePager = () => {
                 const prov = getProvider(state.providerId);
-                if (isProviderCursorPaged()) {
+                if (state.cursorMode) {
                     pageInfo.textContent = `${translate('Page')} ${state.cursorStack.length + 1}`;
                     prevBtn.disabled = state.cursorStack.length <= 0 || state.inflight;
                     nextBtn.disabled = !state.hasNextCursor || state.inflight;
@@ -394,12 +380,13 @@
                 if (filtersChanged) {
                     state.page = 1;
                     state.totalPages = 1;
+                    state.cursorMode = false;
                     state.cursor = '';
                     state.cursorStack = [];
                     state.hasNextCursor = false;
                     state.nextCursor = '';
                 }
-                if (!isProviderCursorPaged()) {
+                if (!state.cursorMode) {
                     if (setPage != null) {
                         state.page = setPage;
                     }
@@ -416,7 +403,7 @@
                         query: state.lastQuery,
                         page: state.page,
                         limit: 24,
-                        cursor: isProviderCursorPaged() ? state.cursor : '',
+                        cursor: state.cursorMode ? state.cursor : '',
                         type: state.lastType,
                         baseModel: state.lastBaseModel,
                         sort: state.lastSort,
@@ -437,8 +424,8 @@
                         state.nextCursor = '';
                     }
                     else {
-                        const mode = resp.mode || (isProviderCursorPaged() ? 'cursor' : 'page');
-                        if (mode === 'cursor') {
+                        state.cursorMode = resp.mode === 'cursor';
+                        if (state.cursorMode) {
                             state.nextCursor = (resp.nextCursor || '').trim();
                             state.hasNextCursor = state.nextCursor.length > 0;
                         }
@@ -478,7 +465,7 @@
                 tagSuggestions.replaceChildren();
                 const id = providerSelect.value;
                 const saved = savedFilters.get(id);
-                Object.assign(state, { providerId: id, cursor: '', cursorStack: [], hasNextCursor: false, nextCursor: '',
+                Object.assign(state, { providerId: id, cursorMode: false, cursor: '', cursorStack: [], hasNextCursor: false, nextCursor: '',
                     page: 1, totalPages: 1, hasMore: false, inflight: true, lastType: saved?.type || 'LORA',
                     lastBaseModel: saved?.base || 'All', lastSort: saved?.sort || 'Most Downloaded', lastPeriod: saved?.period || 'AllTime' });
                 query.value = saved?.query || '';
@@ -565,7 +552,7 @@
             });
 
             prevBtn.onclick = () => {
-                if (isProviderCursorPaged()) {
+                if (state.cursorMode) {
                     if (state.cursorStack.length === 0) {
                         return;
                     }
@@ -579,7 +566,7 @@
                 }
             };
             nextBtn.onclick = () => {
-                if (isProviderCursorPaged()) {
+                if (state.cursorMode) {
                     if (!state.hasNextCursor || !state.nextCursor) {
                         return;
                     }

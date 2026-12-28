@@ -99,7 +99,7 @@
                 return null;
             }
             const files = await this.getVersionFiles(versionId);
-            if (!Array.isArray(files) || files.length <= 1) {
+            if (!Array.isArray(files) || !files.length) {
                 return null;
             }
             return files.filter(f => f && f.downloadUrl).map(f => {
@@ -126,14 +126,11 @@
             if (!id || isNaN(id)) {
                 return [];
             }
-            try {
-                const resp = await utils.genericRequestAsync('ModelBrowserCivitaiVersionFiles', { modelVersionId: id });
-                return (resp && resp.success && Array.isArray(resp.files)) ? resp.files : [];
+            const resp = await utils.genericRequestAsync('ModelBrowserCivitaiVersionFiles', { modelVersionId: id });
+            if (!resp?.success || !Array.isArray(resp.files)) {
+                throw new Error(resp?.error || 'Failed to load CivitAI version files');
             }
-            catch (e) {
-                console.warn('[ModelBrowser] Failed to load CivitAI version files:', e);
-                return [];
-            }
+            return resp.files;
         },
 
         search: async function (params) {

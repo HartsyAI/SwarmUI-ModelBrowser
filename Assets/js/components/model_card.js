@@ -75,6 +75,7 @@
                 }
                 catch (e) {
                     console.warn('[ModelBrowser] Failed to load format options:', e);
+                    delete toggle.dataset.loading;
                     toggle.textContent = translate('Failed to load formats');
                 }
             };

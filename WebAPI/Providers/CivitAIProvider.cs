@@ -103,7 +103,7 @@ public class CivitAIProvider : IModelBrowserProvider
         int currentPage = meta.Value<int?>("currentPage") ?? page;
         int totalPages = meta.Value<int?>("totalPages") ?? 1;
         int totalItems = meta.Value<int?>("totalItems") ?? items.Count;
-        string nextCursor = isQueryMode ? ExtractNextCursor(meta) : null;
+        string nextCursor = ExtractNextCursor(meta);
         JArray results = [];
         foreach (JObject item in items.OfType<JObject>())
         {
@@ -122,7 +122,7 @@ public class CivitAIProvider : IModelBrowserProvider
         JObject result = new()
         {
             ["success"] = true,
-            ["mode"] = isQueryMode ? "cursor" : "page",
+            ["mode"] = isQueryMode || !string.IsNullOrWhiteSpace(cursor) || !string.IsNullOrWhiteSpace(nextCursor) ? "cursor" : "page",
             ["page"] = currentPage,
             ["totalPages"] = totalPages,
             ["totalItems"] = totalItems,
@@ -138,11 +138,11 @@ public class CivitAIProvider : IModelBrowserProvider
     {
         UrlBuilder builder = new($"https://{GetApiHost(includeNsfw)}/api/v1/models");
         builder.Add("limit", limit);
-        if (!isQueryMode)
+        if (!isQueryMode && string.IsNullOrWhiteSpace(cursor))
         {
             builder.Add("page", page);
         }
-        if (isQueryMode && !string.IsNullOrWhiteSpace(cursor))
+        if (!string.IsNullOrWhiteSpace(cursor))
         {
             builder.Add("cursor", cursor);
         }
