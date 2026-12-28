@@ -22,10 +22,15 @@
             timer = setTimeout(async () => {
                 try {
                     const result = await window.ModelBrowser.Utils.genericRequestAsync('ModelBrowserDestination', { type, folder, name, gguf });
-                    if (request === revision && result?.success) {
-                        path.textContent = result.path;
-                        warning.textContent = result.exists ? translate('A model already exists here. Choose another folder or name.') : '';
+                    if (request !== revision) {
+                        return;
                     }
+                    if (!result?.success) {
+                        warning.textContent = translate('Destination could not be verified.');
+                        return;
+                    }
+                    path.textContent = result.path;
+                    warning.textContent = result.exists ? translate('A model already exists here. Choose another folder or name.') : '';
                 }
                 catch {
                     if (request === revision) {
@@ -366,7 +371,7 @@
         let retryInterval = DOM_RETRY_INTERVAL_INITIAL_MS;
         while (Date.now() - start < DOM_READY_TIMEOUT_MS) {
             const downloads = window.ModelBrowser && window.ModelBrowser.Downloads;
-            const downloadsReady = downloads ? await downloads.init() : false;
+            const downloadsReady = downloads.init();
             if (tryEmbedDownloadsPanel() && tryEnhanceUrlUI() && tryEnhanceFolderUI() && tryTakeOverDownloadRun() && tryEmbedPanels() && downloadsReady) {
                 break;
             }

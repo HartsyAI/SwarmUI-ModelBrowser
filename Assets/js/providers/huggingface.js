@@ -246,8 +246,7 @@
                         limit: 2000
                     });
                     if (!resp || !resp.success || !Array.isArray(resp.files)) {
-                        loadAllBtn.innerText = translate('Failed to load files');
-                        return;
+                        throw new Error('File list unavailable');
                     }
                     const downloadOptions = Array.isArray(item.downloadOptions) ? item.downloadOptions : [];
                     const existing = new Set();
@@ -278,9 +277,12 @@
                     }
                     loadAllBtn.dataset.loaded = 'true';
                     loadAllBtn.innerText = added > 0 ? `${translate('Loaded')} ${added} ${translate('files')}` : translate('No additional files');
+                    if (resp.truncated) {
+                        loadAllBtn.innerText += ' ' + translate('More files are available on Hugging Face.');
+                    }
                 }
                 catch {
-                    loadAllBtn.innerText = translate('Failed to load files');
+                    loadAllBtn.innerText = translate('Failed to load files. Click to retry.');
                 }
                 finally {
                     delete loadAllBtn.dataset.loading;
