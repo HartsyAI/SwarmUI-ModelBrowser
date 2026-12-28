@@ -46,6 +46,16 @@
     white-space: normal;
 }
 
+.model-browser-files .model-browser-parent::before {
+    content: "↑" / "";
+    margin-inline-end: 0.5rem;
+}
+
+.model-browser-files > div > div::before {
+    content: "📄" / "";
+    margin-inline-end: 0.5rem;
+}
+
 .model-browser-destination [role="status"] {
     color: var(--red);
 }
@@ -672,8 +682,31 @@
 }
 
 /* Folder Browser Styles */
+.folder-browser-selected,
+.folder-browser .folder-name,
+.model-browser-files .model-browser-directory {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: left;
+}
+
+.folder-browser-selected::before,
+.folder-browser .folder-name::before,
+.model-browser-files .model-browser-directory::before {
+    content: "📁" / "";
+    font-size: 1.15em;
+    line-height: 1;
+}
+
+.folder-browser-selected[aria-expanded="true"]::before,
+.folder-browser .folder-toggle[aria-expanded="true"] + .folder-name::before {
+    content: "📂" / "";
+}
+
 .folder-browser-selected {
-    display: inline-block;
     padding: 0.3rem 0.6rem;
     background: var(--background-soft);
     border: 1px solid var(--light-border);
@@ -688,32 +721,63 @@
     background: var(--background-gray);
 }
 
+.folder-browser-selected::after,
+.folder-browser summary::before,
+.folder-browser .folder-toggle::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    flex: none;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(-45deg);
+}
+
+.folder-browser-selected::after {
+    margin-inline: auto 0.25rem;
+    transform: rotate(45deg);
+}
+
+.folder-browser-selected[aria-expanded="true"]::after {
+    transform: rotate(225deg);
+}
+
+.folder-browser details[open] > summary::before,
+.folder-browser .folder-toggle[aria-expanded="true"]::before {
+    transform: rotate(45deg);
+}
+
 .folder-browser {
     border: 1px solid var(--light-border);
     border-radius: 0.5rem;
     background: var(--background-soft);
-    padding: 0.75rem;
-    max-height: 20rem;
-    overflow-y: auto;
+    padding: 0 0.6rem 0.6rem;
     margin-top: 0.5rem;
 }
 
-.folder-browser-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 0.75rem;
-    padding-bottom: 0.5rem;
+.model-browser-folder-tools {
+    padding: 0.6rem 0;
+    margin-bottom: 0.3rem;
     border-bottom: 1px solid var(--light-border);
 }
 
-.folder-browser-header, .folder-create {
+.folder-browser-header,
+.folder-create:not([hidden]) {
+    display: flex;
+    align-items: center;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    gap: 0.5rem;
 }
 
 .folder-create:not([hidden]) {
-    display: flex;
+    margin-top: 0.5rem;
+}
+
+.folder-browser input,
+.folder-browser .basic-button {
+    padding: 0.35rem 0.6rem;
+    min-height: 2.15rem;
+    max-width: 100%;
 }
 
 .folder-browser input {
@@ -721,57 +785,86 @@
     min-width: 0;
 }
 
-.folder-browser button.folder-name, .folder-browser button.folder-toggle {
+.model-browser-folder-list {
+    max-height: min(21rem, 45vh);
+    overflow-y: auto;
+}
+
+.folder-browser summary::-webkit-details-marker {
+    display: none;
+}
+
+.folder-browser summary {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    list-style: none;
+    cursor: pointer;
+    padding: 0.35rem 0.75rem;
+    border-radius: 0.3rem;
+}
+
+.folder-browser :is(.folder-name, .folder-toggle) {
     background: transparent;
     border: 0;
     color: inherit;
-    text-align: left;
-    overflow-wrap: anywhere;
-}
-
-.folder-browser-selected {
-    text-align: left;
-    overflow-wrap: anywhere;
-}
-
-.folder-tree {
-    font-size: 0.95em;
-}
-
-.folder-item {
-    display: flex;
-    align-items: center;
-    padding: 0.4rem 0.5rem;
     cursor: pointer;
-    border-radius: 0.25rem;
-    transition: background 0.15s;
+    font: inherit;
+    padding: 0.35rem 0.5rem;
+    min-height: 2.25rem;
+    border-radius: inherit;
 }
 
-.folder-item:hover {
+.folder-browser .folder-item {
+    display: flex;
+    border-radius: 0.35rem;
+}
+
+.folder-browser :is(.folder-item, summary, .folder-toggle):hover {
     background: var(--background-gray);
 }
 
-.folder-item.selected {
-    background: var(--emphasis);
-    font-weight: 500;
+.folder-browser .folder-item.selected {
+    background: color-mix(in srgb, var(--emphasis) 24%, var(--background-soft));
+    box-shadow: inset 3px 0 var(--emphasis);
+    font-weight: 600;
 }
 
-.folder-toggle {
-    display: inline-block;
-    width: 1.2rem;
-    text-align: center;
-    cursor: pointer;
-    user-select: none;
-    font-size: 0.8em;
+.folder-browser .folder-name[aria-current="true"]::after {
+    content: "✓" / "";
+    margin-inline-start: auto;
+    padding-inline-end: 0.25rem;
 }
 
-.folder-name {
+.folder-browser .folder-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 2rem;
+}
+
+.folder-browser .folder-name {
     flex: 1;
-    user-select: none;
 }
 
-.folder-children {
-    margin-left: 1.5rem;
+.folder-browser .folder-name:only-child {
+    padding-inline-start: 2.5rem;
+}
+
+.folder-browser .folder-children {
+    margin-inline-start: min(1rem, 5%);
+    border-inline-start: 1px solid var(--light-border);
+}
+
+.folder-browser :is(button, summary):focus-visible,
+.folder-browser-selected:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: -2px;
+}
+
+.model-browser-folder-empty {
+    padding: 0.6rem;
+    color: var(--text-soft);
 }
 
 .model-browser-model-badges {

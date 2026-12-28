@@ -47,7 +47,7 @@ A full-featured model browser for [SwarmUI](https://github.com/mcmonkeyprojects/
 
   ![Folder browser widget](Assets/screenshots/folder_browser.webp)
 
-- **Browse destination files** lists immediate subfolders and model files under the download root. Choose a directory to use it, or `..` to move up. Users with model visibility restrictions navigate through the filtered tree instead. Files are read-only.
+- **Browse destination files** lists immediate subfolders and model files under the download root. Choose a directory to use it, or **Parent folder** to move up. Searching folders temporarily hides the file list. Users with model visibility restrictions navigate through the filtered tree instead. Files are read-only.
 - **Destination preview**: a live path showing exactly where the file will land, updating as you change type/folder/name. It includes the extension and warns about existing files. It is shown relative to your model root (`LoRA/MyModel.safetensors`) rather than as an absolute path, so a shared instance does not print the server's filesystem layout to every user
 - **Clipboard paste button** for the URL field
 - **Auth error messages** include the available provider response and a link to User Settings for rejected API keys.
