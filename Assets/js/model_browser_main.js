@@ -6,7 +6,6 @@
     const DOM_READY_TIMEOUT_MS = 15000;
     const DOM_RETRY_INTERVAL_INITIAL_MS = 100;
     const DOM_RETRY_INTERVAL_MAX_MS = 1000;
-    // A fresh page's first call can be refused before SwarmUI has a session for it; a retry then succeeds.
     const DOWNLOAD_ROOTS_ATTEMPTS = 5;
     let downloadRoots = null;
 
@@ -27,7 +26,9 @@
             catch (e) {
                 console.warn(`[ModelBrowser] Download roots request failed (attempt ${attempt}):`, e);
             }
-            await new Promise(r => setTimeout(r, 500 * attempt));
+            if (attempt < DOWNLOAD_ROOTS_ATTEMPTS) {
+                await new Promise(r => setTimeout(r, 500 * attempt));
+            }
         }
     }
 
@@ -617,10 +618,5 @@
         }
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', modelBrowserInit);
-    }
-    else {
-        modelBrowserInit();
-    }
+    sessionReadyCallbacks.push(modelBrowserInit);
 })();
