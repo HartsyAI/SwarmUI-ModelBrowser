@@ -337,13 +337,14 @@ public class CivitAIProvider : IModelBrowserProvider
                 ["url"] = imgUrl,
                 ["width"] = item.Value<int?>("width") ?? 0,
                 ["height"] = item.Value<int?>("height") ?? 0,
-                ["nsfwLevel"] = item.Value<int?>("nsfwLevel") ?? 0,
+                // The images endpoint also returns rating labels such as "None".
+                ["nsfwLevel"] = int.TryParse(item["nsfwLevel"]?.ToString(), out int rating) ? rating : 0,
                 ["prompt"] = meta?.Value<string>("prompt") ?? "",
                 ["negativePrompt"] = meta?.Value<string>("negativePrompt") ?? "",
-                ["seed"] = meta?.Value<long?>("seed"),
+                ["seed"] = long.TryParse(meta?["seed"]?.ToString(), out long seed) ? seed : (long?)null,
                 ["sampler"] = meta?.Value<string>("sampler") ?? "",
-                ["cfgScale"] = meta?.Value<double?>("cfgScale"),
-                ["steps"] = meta?.Value<int?>("steps")
+                ["cfgScale"] = double.TryParse(meta?["cfgScale"]?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double cfg) && double.IsFinite(cfg) ? cfg : (double?)null,
+                ["steps"] = int.TryParse(meta?["steps"]?.ToString(), out int steps) ? steps : (int?)null
             });
         }
         JObject result = new()
