@@ -36,6 +36,7 @@
             this.files = this.panel.querySelector('details');
             this.files.ontoggle = () => this.listFiles();
             this.listId = 0;
+            this.list = this.panel.querySelector('.model-browser-folder-list');
             this.tree = this.panel.querySelector('.folder-tree');
             this.search = this.panel.querySelector('input');
             this.createRow = this.panel.querySelector('.folder-create');
@@ -56,7 +57,7 @@
             this.chip.onclick = () => this.toggle(this.panel.hidden);
             this.search.oninput = () => {
                 this.render();
-                this.tree.parentElement.scrollTop = 0;
+                this.list.scrollTop = 0;
             };
             this.newFolder = this.panel.querySelector('button');
             this.newFolder.onclick = () => {
@@ -100,6 +101,7 @@
                 ? 'Diffusion-Models' : this.mdl.type.value;
             if (this.type !== type) {
                 this.type = type;
+                this.list.scrollTop = 0;
                 this.path = '';
                 this.index = null;
                 this.search.value = this.entry.value = '';
@@ -138,6 +140,7 @@
                 this.search.value = '';
                 this.render();
                 this.listFiles();
+                this.list.scrollTop = 0;
                 this.search.focus();
             }
             else {
@@ -355,15 +358,11 @@
                 }
             };
             if (!filter && this.state.recent.length) {
-                const recent = document.createElement('details');
-                const state = this.state;
-                recent.open = !!state.recentOpen;
-                recent.ontoggle = () => {
-                    state.recentOpen = recent.open;
-                };
+                // Keep the native open state even when filtering temporarily detaches the section.
+                const recent = this.state.recentPanel ??= document.createElement('details');
                 const title = document.createElement('summary');
                 title.textContent = translate('Recent');
-                recent.append(title);
+                recent.replaceChildren(title);
                 for (const path of this.state.recent) {
                     recent.append(this.row(path, path));
                 }

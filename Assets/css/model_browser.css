@@ -830,7 +830,7 @@
     font-weight: 600;
 }
 
-.folder-browser .selected .folder-name::after {
+.folder-browser .folder-name[aria-current="true"]::after {
     content: "✓" / "";
     margin-inline-start: auto;
     padding-inline-end: 0.25rem;
