@@ -311,10 +311,12 @@
             setRecord(resp.download);
             return;
         }
-        mdl.button.disabled = false;
         const errorMsg = (resp && resp.error) || translate('unknown error');
-        if (mdl.urlStatusArea) {
-            mdl.urlStatusArea.innerText = `${translate('Failed to start download:')} ${errorMsg}`;
+        if (mdl.url.value === payload.url && mdl.name.value === name) {
+            mdl.button.disabled = false;
+            if (mdl.urlStatusArea) {
+                mdl.urlStatusArea.innerText = `${translate('Failed to start download:')} ${errorMsg}`;
+            }
         }
         if (typeof showError === 'function') {
             showError(`${translate('Failed to start download:')} ${errorMsg}`);
