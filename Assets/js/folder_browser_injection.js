@@ -33,6 +33,10 @@
                 field.setAttribute('aria-label', field.placeholder);
             }
             mdl.folders.hidden = true;
+            if (mdl.newFolderWrap) {
+                mdl.newFolderWrap.hidden = true;
+            }
+            this.entry.oninput = () => this.entry.setCustomValidity('');
             mdl.folders.after(this.chip);
             mdl.folders.closest('.model-downloader-field').after(this.panel);
             applyTranslations(this.panel);
@@ -55,6 +59,7 @@
                     this.create();
                 }
             };
+            mdl.name.addEventListener('change', () => this.sync());
             mdl.type.addEventListener('change', () => this.sync());
             // Core assigns type and name directly on metadata loads, then calls nameInput().
             const nameInput = mdl.nameInput.bind(mdl);
@@ -110,6 +115,8 @@
             }
             else {
                 this.createRow.hidden = true;
+                this.entry.value = '';
+                this.entry.setCustomValidity('');
                 this.chip.focus();
             }
         }
@@ -119,6 +126,10 @@
             this.path = path;
             const state = this.state;
             if (path) {
+                if (state.recent.includes(path) && !this.known?.has(path)) {
+                    state.pending.add(path);
+                    this.index = null;
+                }
                 state.recent = [path, ...state.recent.filter(p => p !== path)].slice(0, 12);
                 try {
                     localStorage.setItem(state.key, JSON.stringify(state.recent));
@@ -168,9 +179,14 @@
             for (const model of coreModelMap[this.type] || []) {
                 const last = model.lastIndexOf('/');
                 if (last > 0) {
-                    folders.add(model.slice(0, last));
+                    let parent = model.slice(0, last);
+                    while (parent && !folders.has(parent)) {
+                        folders.add(parent);
+                        parent = parent.slice(0, Math.max(0, parent.lastIndexOf('/')));
+                    }
                 }
             }
+            this.known = new Set(folders);
             for (const path of this.state.pending) {
                 if (folders.has(path)) {
                     this.state.pending.delete(path);
