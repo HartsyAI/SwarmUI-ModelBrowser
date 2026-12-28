@@ -63,7 +63,7 @@
                 html += `<br>${translate('Set or check your')} <a href="#" onclick="getRequiredElementById('usersettingstabbutton').click();getRequiredElementById('userinfotabbutton').click();">${translate('API Key')}</a> ${translate('in User Settings.')}`;
             }
             else if (rec.downloadedBytes > 0) {
-                html += `<br>${formatBytes(rec.downloadedBytes)} ${translate('was already saved and will resume from there.')}`;
+                html += `<br>${formatBytes(rec.downloadedBytes)} ${translate('was saved. Retry will resume if the server can verify the file.')}`;
             }
             return html;
         }
@@ -179,13 +179,25 @@
         }
     }
 
+    let refreshTimer;
+
+    /** Refresh Swarm's model inventory once for a burst of completed transfers. */
+    function remember(rec) {
+        const previous = records.get(rec.id);
+        if (rec.state === 'completed' && previous?.state !== 'completed' && (previous || initialized)) {
+            clearTimeout(refreshTimer);
+            refreshTimer = setTimeout(() => refreshParameterValues(true), 500);
+        }
+        records.set(rec.id, rec);
+        updateCard(rec);
+    }
+
     function setRecord(rec) {
         if (!rec || !ensureZone()) {
             return;
         }
         revision++;
-        records.set(rec.id, rec);
-        updateCard(rec);
+        remember(rec);
         reconcilePolling();
     }
 
@@ -197,8 +209,7 @@
         const seen = new Set();
         for (const rec of list) {
             seen.add(rec.id);
-            records.set(rec.id, rec);
-            updateCard(rec);
+            remember(rec);
         }
         for (const id of [...records.keys()]) {
             if (!seen.has(id)) {
@@ -209,14 +220,14 @@
         reconcilePolling();
     }
 
-    async function pollOnce() {
+    async function pollOnce(includeImages = false) {
         if (polling) {
             return;
         }
         polling = true;
         const before = revision;
         try {
-            const resp = await call('ModelBrowserListDownloads', {});
+            const resp = await call('ModelBrowserListDownloads', { includeImages });
             if (before === revision && resp && resp.success) {
                 applyList(resp.downloads || []);
                 return true;
@@ -320,13 +331,13 @@
         }
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden) {
-                pollOnce();
+                pollOnce(true);
             }
         });
-        initialized = true;
-        if (!await pollOnce()) {
-            setTimeout(pollOnce, POLL_INTERVAL_MS);
+        if (!await pollOnce(true)) {
+            setTimeout(() => pollOnce(true), POLL_INTERVAL_MS);
         }
+        initialized = true;
         return true;
     }
 

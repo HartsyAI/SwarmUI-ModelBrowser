@@ -242,9 +242,10 @@ public static class ModelBrowserAPI
     /// <summary>Lists every download (in progress, paused, errored, or recently completed) owned by the calling user.</summary>
     [API.APIDescription("Lists every download owned by the calling user, in any state.",
         "\"success\": true, \"downloads\": [{ \"id\": \"...\", \"state\": \"downloading\", \"downloadedBytes\": 123, \"totalBytes\": 456, \"perSecond\": 78, ... }]")]
-    public static Task<JObject> ModelBrowserListDownloads(Session session)
+    public static Task<JObject> ModelBrowserListDownloads(Session session,
+        [API.APIParameter("Include preview images. Set false for progress polls.")] bool includeImages = true)
     {
-        return Task.FromResult(DownloadManager.ListForUser(session));
+        return Task.FromResult(DownloadManager.ListForUser(session, includeImages));
     }
 
     /// <summary>Starts a new resumable model download. Progress, pause, and resume state are tracked server-side and survive page reloads.</summary>

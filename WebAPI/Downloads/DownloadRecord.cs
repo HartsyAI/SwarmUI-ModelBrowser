@@ -39,7 +39,7 @@ public class DownloadRecord
     [JsonIgnore] public Task PumpTask;
 
     /// <summary>Shape sent to the frontend: omits filesystem paths and internal fields the UI has no use for.</summary>
-    public JObject ToNetObject()
+    public JObject ToNetObject(bool includeImages = true)
     {
         return new JObject()
         {
@@ -48,7 +48,7 @@ public class DownloadRecord
             ["type"] = Type,
             ["name"] = Name,
             ["extension"] = Extension,
-            ["image"] = Image,
+            ["image"] = includeImages ? Image : null,
             ["totalBytes"] = TotalBytes,
             ["downloadedBytes"] = DownloadedBytes,
             ["perSecond"] = PerSecond,
