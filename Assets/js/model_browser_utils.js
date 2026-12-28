@@ -6,6 +6,9 @@
     window.ModelBrowser.Providers = window.ModelBrowser.Providers || {};
     window.ModelBrowser.Components = window.ModelBrowser.Components || {};
 
+    /** Resolve the active provider for browser results, cards and their menus. */
+    window.ModelBrowser.Utils.getProvider = id => window.ModelBrowser.Providers[id] || null;
+
     /** Counts URL loads into the manual downloader (every urlInput call, typed or programmatic), so a result that arrives late
      * can tell whether another URL was loaded since it started. Core's own rewrites of the URL field do not count. */
     window.ModelBrowser.Utils.urlLoads = 0;
@@ -21,7 +24,7 @@
         });
     };
 
-    /** Appends the `#.gguf` hint core's DoModelDownloadWS reads to pick the save extension, when fileName is GGUF but url is not. */
+    /** Appends the `#.gguf` hint the download manager reads to pick the save extension, when fileName is GGUF but url is not. */
     window.ModelBrowser.Utils.appendExtensionHint = function appendExtensionHint(url, fileName) {
         if (!url || !fileName) {
             return url;

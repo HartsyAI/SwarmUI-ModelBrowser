@@ -167,7 +167,7 @@
         }
     }
 
-    /** Polls only while something is downloading; the other states do not change on the server by themselves. */
+    /** Poll active transfers. Returning to the tab also syncs changes from other tabs. */
     function reconcilePolling() {
         const anyActive = [...records.values()].some(r => r.state === 'downloading');
         if (anyActive && !pollTimer) {
@@ -324,7 +324,7 @@
     let initialized = false;
 
     /** Renders the downloads the server already knows of. Returns false while modelDownloader is not in the DOM yet, so the caller retries. */
-    async function init() {
+    function init() {
         if (initialized) {
             return true;
         }
@@ -336,10 +336,13 @@
                 pollOnce(true);
             }
         });
-        if (!await pollOnce(true)) {
-            setTimeout(() => pollOnce(true), POLL_INTERVAL_MS);
-        }
         initialized = true;
+        // History can be slow. Install the resumable downloader before a user can start a core transfer.
+        pollOnce(true).then(loaded => {
+            if (!loaded) {
+                setTimeout(() => pollOnce(true), POLL_INTERVAL_MS);
+            }
+        });
         return true;
     }
 

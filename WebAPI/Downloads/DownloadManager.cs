@@ -1,4 +1,5 @@
 using FreneticUtilities.FreneticToolkit;
+using Hartsy.Extensions.Providers;
 using Newtonsoft.Json.Linq;
 using SwarmUI.Accounts;
 using SwarmUI.Core;
@@ -338,7 +339,7 @@ public static class DownloadManager
                             folders.Add(item.Name);
                         }
                     }
-                    else if ((item.Extension.ToLowerFast() is ".safetensors" or ".sft" or ".gguf") && session.User.IsAllowedModel(relative))
+                    else if (ImageFileHelper.IsModelFileExtension(item.Extension) && session.User.IsAllowedModel(relative))
                     {
                         files.Add(item.Name);
                     }

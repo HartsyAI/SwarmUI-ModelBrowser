@@ -235,7 +235,7 @@
             loadAllBtn.className = 'sui_popover_model_button';
             loadAllBtn.innerText = translate('Load all files...');
             loadAllBtn.onclick = async () => {
-                if (loadAllBtn.dataset.loading === 'true') {
+                if (loadAllBtn.dataset.loading === 'true' || loadAllBtn.dataset.loaded === 'true') {
                     return;
                 }
                 loadAllBtn.dataset.loading = 'true';
@@ -246,8 +246,7 @@
                         limit: 2000
                     });
                     if (!resp || !resp.success || !Array.isArray(resp.files)) {
-                        loadAllBtn.innerText = translate('Failed to load files');
-                        return;
+                        throw new Error('File list unavailable');
                     }
                     const downloadOptions = Array.isArray(item.downloadOptions) ? item.downloadOptions : [];
                     const existing = new Set();
@@ -271,15 +270,22 @@
                         const quant = opt.quantType ? `[${opt.quantType}] ` : '';
                         optBtn.innerText = opt.fileName ? `${translate('Download:')} ${quant}${opt.fileName}` : translate('Download File');
                         optBtn.onclick = () => {
-                            applyToManualDownloader(item, dl, item.openUrl || '');
+                            applyToManualDownloader({ ...item, fileSize: opt.fileSize }, dl, item.openUrl || '');
                         };
                         menuDiv.insertBefore(optBtn, loadAllBtn.nextSibling);
                         added++;
                     }
+                    loadAllBtn.dataset.loaded = 'true';
                     loadAllBtn.innerText = added > 0 ? `${translate('Loaded')} ${added} ${translate('files')}` : translate('No additional files');
+                    if (resp.truncated) {
+                        loadAllBtn.innerText += ' ' + translate('More files are available on Hugging Face.');
+                    }
                 }
                 catch {
-                    loadAllBtn.innerText = translate('Failed to load files');
+                    loadAllBtn.innerText = translate('Failed to load files. Click to retry.');
+                }
+                finally {
+                    delete loadAllBtn.dataset.loading;
                 }
             };
             menuDiv.appendChild(loadAllBtn);
