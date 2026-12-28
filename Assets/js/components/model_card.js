@@ -115,6 +115,7 @@
                     modelVersionId: chosen.modelVersionId !== undefined ? chosen.modelVersionId : selection.modelVersionId
                 });
                 applySelectionToDom();
+                selection.onVersionChanged?.();
                 resetFormatControl();
             };
             variantRow.appendChild(primarySelect);
