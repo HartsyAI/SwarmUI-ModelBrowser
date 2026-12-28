@@ -297,11 +297,11 @@
             return;
         }
         const folder = u.resolveSelectedFolder(mdl);
-        const name = folder ? `${folder}/${mdl.name.value}` : mdl.name.value;
+        const name = mdl.name.value;
         const payload = {
             url: mdl.url.value,
             type: mdl.type ? mdl.type.value : '',
-            name,
+            name, folder,
             metadata: mdl.metadataZone ? (mdl.metadataZone.dataset.raw || '') : '',
             image: mdl.metadataZone ? (mdl.metadataZone.dataset.image || '') : ''
         };

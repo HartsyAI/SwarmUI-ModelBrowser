@@ -47,7 +47,8 @@ A full-featured model browser for [SwarmUI](https://github.com/mcmonkeyprojects/
 
   ![Folder browser widget](Assets/screenshots/folder_browser.webp)
 
-- **Destination preview**: a live path showing exactly where the file will land, updating as you change type/folder/name. It is shown relative to your model root (`Models/Lora/MyModel`) rather than as an absolute path, so a shared instance does not print the server's filesystem layout to every user
+- **Browse destination files** lists immediate subfolders and model files under the download root. Choose a directory to use it, or `..` to move up. Users with model visibility restrictions navigate through the filtered tree instead. Files are read-only.
+- **Destination preview**: a live path showing exactly where the file will land, updating as you change type/folder/name. It includes the extension and warns about existing files. It is shown relative to your model root (`LoRA/MyModel.safetensors`) rather than as an absolute path, so a shared instance does not print the server's filesystem layout to every user
 - **Clipboard paste button** for the URL field
 - **Auth error messages**: a download refused with a 401 or 403 shows the provider's own stated reason and which API key to set, using core SwarmUI's shared download error handling, plus a direct link to User Settings
 - **Resumable downloads**: download state is persisted server-side, so a SwarmUI restart mid-download leaves it paused (not lost); pause, resume, retry, and clear all work per-download from the Downloads list under the manual downloader
@@ -266,7 +267,8 @@ All require `model_browser_browse`.
 | Endpoint | Permission | Params | Returns |
 |---|---|---|---|
 | `ModelBrowserListDownloads` | `model_browser` | `includeImages` (default true) | `{downloads:[DownloadRecord]}` |
-| `ModelBrowserStartDownload` | `Permissions.DownloadModels` | `url`, `type`, `name` (all required), `metadata`, `image` | `{download: DownloadRecord}` |
+| `ModelBrowserDestination` | `download_models` and model access | `type`, optional `folder`, `name`, `gguf`, `list` | `{path, exists}` or `{folders, files}` |
+| `ModelBrowserStartDownload` | `Permissions.DownloadModels` | `url`, `type`, `name` (all required), `folder`, `metadata`, `image` | `{download: DownloadRecord}` |
 | `ModelBrowserResumeDownload` | `Permissions.DownloadModels` | `id` (required) | `{download: DownloadRecord}` |
 | `ModelBrowserCancelDownload` | `Permissions.DownloadModels` | `id` (required) | `{download: DownloadRecord}` |
 | `ModelBrowserClearDownload` | `Permissions.DownloadModels` | `id` (required) | `{success: true}` |

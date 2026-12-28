@@ -21,8 +21,15 @@
                     <input type="text" class="auto-text">
                     <button type="button" class="basic-button translate">Add</button>
                 </div>
+                <details class="model-browser-files">
+                    <summary class="translate">Browse destination files</summary>
+                    <div></div>
+                </details>
                 <div class="folder-tree"></div>`);
             this.panel.hidden = true;
+            this.files = this.panel.querySelector('details');
+            this.files.ontoggle = () => this.listFiles();
+            this.listId = 0;
             this.tree = this.panel.querySelector('.folder-tree');
             this.search = this.panel.querySelector('input');
             this.createRow = this.panel.querySelector('.folder-create');
@@ -97,6 +104,11 @@
                 }
                 this.state = this.states.get(this.type);
             }
+            const location = JSON.stringify([this.type, this.path, this.mdl.url.value.endsWith('.gguf')]);
+            if (location !== this.location || !this.index) {
+                this.location = location;
+                this.listFiles();
+            }
             this.chip.textContent = this.path || translate('Root Folder');
             this.preview(this.path);
             if (!this.panel.hidden && !this.index) {
@@ -111,6 +123,7 @@
             if (open) {
                 this.search.value = '';
                 this.render();
+                this.listFiles();
                 this.search.focus();
             }
             else {
@@ -121,8 +134,60 @@
             }
         }
 
+        /** Load direct children, including empty directories absent from the model inventory. */
+        async listFiles() {
+            const request = ++this.listId;
+            if (this.panel.hidden || !this.files.open) {
+                return;
+            }
+            const body = this.files.querySelector('div');
+            body.textContent = translate('Loading...');
+            const folder = this.path;
+            try {
+                const result = await window.ModelBrowser.Utils.genericRequestAsync('ModelBrowserDestination', {
+                    type: this.type, folder, gguf: this.mdl.url.value.endsWith('.gguf'), list: true
+                });
+                if (request !== this.listId) {
+                    return;
+                }
+                const items = document.createDocumentFragment();
+                const navigate = (label, path) => {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'basic-button';
+                    button.textContent = label;
+                    button.onclick = () => {
+                        this.known?.add(path);
+                        this.select(path, false);
+                        this.files.querySelector('summary').focus();
+                    };
+                    items.append(button);
+                };
+                if (folder) {
+                    navigate('..', folder.split('/').slice(0, -1).join('/'));
+                }
+                for (const child of result.folders) {
+                    navigate(child + '/', folder ? folder + '/' + child : child);
+                }
+                for (const file of result.files) {
+                    const line = document.createElement('div');
+                    line.textContent = file;
+                    items.append(line);
+                }
+                if (!result.files.length) {
+                    items.append(translate('No model files in this folder.'));
+                }
+                body.replaceChildren(items);
+            }
+            catch {
+                if (request === this.listId) {
+                    body.textContent = translate('Could not list this destination.');
+                }
+            }
+        }
+
         /** Commit one selection and remember it even if storage is unavailable. */
-        select(path) {
+        select(path, close = true) {
             this.path = path;
             const state = this.state;
             if (path) {
@@ -144,7 +209,9 @@
                 }
             }
             this.sync();
-            this.toggle(false);
+            if (close) {
+                this.toggle(false);
+            }
         }
 
         /** Stage a relative path until the downloader creates it on disk. */
@@ -176,7 +243,7 @@
                 }
             };
             const folders = new Set();
-            for (const model of coreModelMap[this.type] || []) {
+            for (const model of coreModelMap[this.type === 'Diffusion-Models' ? 'Stable-Diffusion' : this.type] || []) {
                 const last = model.lastIndexOf('/');
                 if (last > 0) {
                     let parent = model.slice(0, last);
