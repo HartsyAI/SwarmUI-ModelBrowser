@@ -6,8 +6,6 @@
     const DOM_READY_TIMEOUT_MS = 15000;
     const DOM_RETRY_INTERVAL_INITIAL_MS = 100;
     const DOM_RETRY_INTERVAL_MAX_MS = 1000;
-    // A fresh page's first call can be refused before SwarmUI has a session for it; a retry then succeeds.
-    const DOWNLOAD_ROOTS_ATTEMPTS = 5;
     let downloadRoots = null;
 
     async function loadDownloadRoots() {
@@ -15,19 +13,16 @@
         if (downloadRoots || !utils || typeof utils.genericRequestAsync !== 'function') {
             return;
         }
-        for (let attempt = 1; attempt <= DOWNLOAD_ROOTS_ATTEMPTS && !downloadRoots; attempt++) {
-            try {
-                const resp = await utils.genericRequestAsync('ModelBrowserGetDownloadRoots', {});
-                if (resp && resp.success && resp.roots) {
-                    downloadRoots = resp.roots;
-                    return;
-                }
-                console.warn(`[ModelBrowser] Download roots not loaded (attempt ${attempt}):`, resp && resp.error);
+        try {
+            const resp = await utils.genericRequestAsync('ModelBrowserGetDownloadRoots', {});
+            if (resp && resp.success && resp.roots) {
+                downloadRoots = resp.roots;
+                return;
             }
-            catch (e) {
-                console.warn(`[ModelBrowser] Download roots request failed (attempt ${attempt}):`, e);
-            }
-            await new Promise(r => setTimeout(r, 500 * attempt));
+            console.warn('[ModelBrowser] Download roots not loaded:', resp && resp.error);
+        }
+        catch (e) {
+            console.warn('[ModelBrowser] Download roots request failed:', e);
         }
     }
 
@@ -617,10 +612,5 @@
         }
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', modelBrowserInit);
-    }
-    else {
-        modelBrowserInit();
-    }
+    sessionReadyCallbacks.push(modelBrowserInit);
 })();
