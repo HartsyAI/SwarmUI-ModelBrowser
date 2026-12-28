@@ -318,15 +318,15 @@
         if (!ensureZone()) {
             return false;
         }
-        if (!await pollOnce()) {
-            return false;
-        }
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden) {
                 pollOnce();
             }
         });
         initialized = true;
+        if (!await pollOnce()) {
+            setTimeout(pollOnce, POLL_INTERVAL_MS);
+        }
         return true;
     }
 

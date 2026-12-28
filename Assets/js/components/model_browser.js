@@ -271,9 +271,17 @@
                     populateSelect(typeFilter, prov.getPipelineTagOptions ? prov.getPipelineTagOptions() : [], 'All');
                     populateSelect(baseModelFilter, prov.getLibraryOptions ? prov.getLibraryOptions() : [], 'All');
                 }
+                if (change !== providerChange) {
+                    return;
+                }
+                const restore = (select, value) => {
+                    if (value && [...select.options].some(option => option.value === value)) {
+                        select.value = value;
+                    }
+                };
                 if (saved) {
-                    typeFilter.value = saved.type;
-                    baseModelFilter.value = saved.base;
+                    restore(typeFilter, saved.type);
+                    restore(baseModelFilter, saved.base);
                 }
                 sortFilter.disabled = !isFilterable;
                 if (prov && prov.id === 'hartsy') {
@@ -287,7 +295,7 @@
                     populateSelect(sortFilter, prov.getSortOptions ? prov.getSortOptions() : [], 'downloads', true);
                 }
                 if (saved) {
-                    sortFilter.value = saved.sort;
+                    restore(sortFilter, saved.sort);
                 }
                 const supportsPeriod = !!(prov && prov.supportsPeriod);
                 periodFilter.style.display = supportsPeriod ? '' : 'none';
@@ -483,8 +491,17 @@
                 resultsEl.replaceChildren();
                 statusEl.textContent = translate('Loading...');
                 updatePager();
+                const controls = card.querySelector('.model-browser-browser-controls');
+                for (const input of controls.querySelectorAll('select, button, input')) {
+                    if (input !== providerSelect) {
+                        input.inert = true;
+                    }
+                }
                 await updateProviderUI(change, saved);
                 if (change === providerChange) {
+                    for (const input of controls.querySelectorAll('select, button, input')) {
+                        input.inert = false;
+                    }
                     runSearch(1);
                 }
             };

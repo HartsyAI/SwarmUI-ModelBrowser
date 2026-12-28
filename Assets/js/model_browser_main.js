@@ -612,7 +612,7 @@
         while (Date.now() - start < DOM_READY_TIMEOUT_MS) {
             const downloads = window.ModelBrowser && window.ModelBrowser.Downloads;
             const downloadsReady = downloads ? await downloads.init() : false;
-            if (tryEmbedDownloadsPanel() && tryEnhanceUrlUI() && tryEnhanceFolderUI() && tryTakeOverDownloadRun() && downloadsReady && tryEmbedCivitaiBrowserPanel() && tryEmbedFeaturedModelsPanel()) {
+            if (tryEmbedDownloadsPanel() && tryEnhanceUrlUI() && tryEnhanceFolderUI() && tryTakeOverDownloadRun() && tryEmbedCivitaiBrowserPanel() && tryEmbedFeaturedModelsPanel() && downloadsReady) {
                 break;
             }
             await new Promise(r => setTimeout(r, retryInterval));
