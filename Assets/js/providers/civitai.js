@@ -99,7 +99,7 @@
                 return null;
             }
             const files = await this.getVersionFiles(versionId);
-            if (!Array.isArray(files) || files.length <= 1) {
+            if (!Array.isArray(files) || !files.length) {
                 return null;
             }
             return files.filter(f => f && f.downloadUrl).map(f => {
@@ -126,14 +126,11 @@
             if (!id || isNaN(id)) {
                 return [];
             }
-            try {
-                const resp = await utils.genericRequestAsync('ModelBrowserCivitaiVersionFiles', { modelVersionId: id });
-                return (resp && resp.success && Array.isArray(resp.files)) ? resp.files : [];
+            const resp = await utils.genericRequestAsync('ModelBrowserCivitaiVersionFiles', { modelVersionId: id });
+            if (!resp?.success || !Array.isArray(resp.files)) {
+                throw new Error(resp?.error || 'Failed to load CivitAI version files');
             }
-            catch (e) {
-                console.warn('[ModelBrowser] Failed to load CivitAI version files:', e);
-                return [];
-            }
+            return resp.files;
         },
 
         search: async function (params) {
@@ -314,11 +311,23 @@
             if (item.modelVersionId) {
                 const examplesBtn = document.createElement('div');
                 examplesBtn.className = 'sui_popover_model_button';
-                examplesBtn.innerText = translate('Load Example Prompts...');
+                let generation = 0;
+                const prompts = [];
+                selection.onVersionChanged = () => {
+                    generation++;
+                    for (const prompt of prompts) {
+                        prompt.remove();
+                    }
+                    prompts.length = 0;
+                    delete examplesBtn.dataset.loading;
+                    examplesBtn.innerText = translate('Load Example Prompts...');
+                };
+                selection.onVersionChanged();
                 examplesBtn.onclick = async () => {
                     if (examplesBtn.dataset.loading === 'true') {
                         return;
                     }
+                    const request = generation;
                     examplesBtn.dataset.loading = 'true';
                     examplesBtn.innerText = translate('Loading...');
                     try {
@@ -330,11 +339,16 @@
                             limit: 6,
                             includeNsfw: typeof item.nsfwLevel === 'number' && item.nsfwLevel >= 4
                         });
-                        if (!resp || !resp.success || !Array.isArray(resp.images) || resp.images.length === 0) {
+                        if (request !== generation) {
+                            return;
+                        }
+                        if (!resp?.success) {
+                            throw new Error(resp?.error || 'Failed to load examples');
+                        }
+                        if (!Array.isArray(resp.images) || resp.images.length === 0) {
                             examplesBtn.innerText = translate('No example prompts found');
                             return;
                         }
-                        let added = 0;
                         for (const ex of resp.images) {
                             const prompt = (ex && ex.prompt) ? `${ex.prompt}` : '';
                             if (!prompt) {
@@ -351,12 +365,15 @@
                                 }
                             };
                             menuDiv.insertBefore(promptBtn, examplesBtn.nextSibling);
-                            added++;
+                            prompts.push(promptBtn);
                         }
-                        examplesBtn.innerText = added > 0 ? `${translate('Loaded')} ${added} ${translate('example prompts')}` : translate('No example prompts found');
+                        examplesBtn.innerText = prompts.length > 0 ? `${translate('Loaded')} ${prompts.length} ${translate('example prompts')}` : translate('No example prompts found');
                     }
                     catch {
-                        examplesBtn.innerText = translate('Failed to load examples');
+                        if (request === generation) {
+                            delete examplesBtn.dataset.loading;
+                            examplesBtn.innerText = translate('Failed to load examples');
+                        }
                     }
                 };
                 menuDiv.appendChild(examplesBtn);

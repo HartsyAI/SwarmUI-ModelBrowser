@@ -114,7 +114,12 @@
             if (window.ModelBrowser && window.ModelBrowser.Utils) {
                 window.ModelBrowser.Utils.urlLoads++;
             }
-            const modelId = extractHartsyModelId(modelDownloader.url.value);
+            const url = modelDownloader.url.value;
+            const modelId = extractHartsyModelId(url);
+            // A previous filename can enable Download before the new metadata arrives.
+            if (!url || modelId || modelDownloader.normalizeCivitaiUrl?.(url).startsWith(modelDownloader.civitPrefix)) {
+                modelDownloader.name.value = '';
+            }
             if (!modelId) {
                 origUrlInput();
                 return;

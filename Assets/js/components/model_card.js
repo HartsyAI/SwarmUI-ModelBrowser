@@ -75,6 +75,7 @@
                 }
                 catch (e) {
                     console.warn('[ModelBrowser] Failed to load format options:', e);
+                    delete toggle.dataset.loading;
                     toggle.textContent = translate('Failed to load formats');
                 }
             };
@@ -114,6 +115,7 @@
                     modelVersionId: chosen.modelVersionId !== undefined ? chosen.modelVersionId : selection.modelVersionId
                 });
                 applySelectionToDom();
+                selection.onVersionChanged?.();
                 resetFormatControl();
             };
             variantRow.appendChild(primarySelect);

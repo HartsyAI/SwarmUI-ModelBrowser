@@ -52,8 +52,18 @@
             dlBtn.className = 'basic-button model-browser-smallbtn';
             dlBtn.innerHTML = '<span class="translate">Download</span>';
             dlBtn.onclick = () => {
-                if (utils && select.value) {
-                    utils.loadUrlIntoManualDownloader(select.value);
+                if (!utils || !select.value || !utils.loadUrlIntoManualDownloader(select.value)) {
+                    return;
+                }
+                // Swarm keeps the repository path in Save as. A curated root already identifies the destination.
+                if (select.value.startsWith(modelDownloader.hfPrefix)) {
+                    const match = modelDownloader.name.value.match(/^(diffusion_models|checkpoints|loras)\/(.+)$/i);
+                    if (match) {
+                        const types = { diffusion_models: 'Diffusion-Models', checkpoints: 'Stable-Diffusion', loras: 'LoRA' };
+                        modelDownloader.type.value = types[match[1].toLowerCase()];
+                        modelDownloader.name.value = match[2];
+                        modelDownloader.nameInput();
+                    }
                 }
             };
             actions.appendChild(dlBtn);
