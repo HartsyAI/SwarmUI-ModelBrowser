@@ -23,7 +23,7 @@ public static class DownloadManager
     /// <summary>Generic-data name the download records are filed under in each user's store.</summary>
     private const string GenericDataName = "model_browser_download";
 
-    /// <summary>Completed downloads older than this are dropped from the database at startup.</summary>
+    /// <summary>Completed downloads older than this are dropped at startup and when listing downloads.</summary>
     private static readonly long CompletedRetentionMs = TimeSpan.FromDays(7).Ticks / TimeSpan.TicksPerMillisecond;
 
     /// <summary>If a read produces no data for this long, the download is treated as stalled and errors out (resumable).</summary>
@@ -200,9 +200,27 @@ public static class DownloadManager
         Program.Sessions.GetUser(userId, makeNew: false)?.DeleteGenericData(GenericDataName, id);
     }
 
-    public static JObject ListForUser(Session session)
+    public static JObject ListForUser(Session session, bool includeImages)
     {
-        JArray arr = [.. Records.Values.Where(r => r.UserId == session.User.UserID).OrderByDescending(r => r.UpdatedAtMs).Select(r => r.ToNetObject())];
+        long cutoff = NowMs() - CompletedRetentionMs;
+        List<DownloadRecord> owned = [];
+        foreach (DownloadRecord rec in Records.Values.Where(r => r.UserId == session.User.UserID))
+        {
+            if (rec.State == DownloadState.Completed && rec.UpdatedAtMs < cutoff)
+            {
+                lock (StartLock)
+                {
+                    if (IsTracked(rec))
+                    {
+                        RemoveRecord(rec.UserId, rec.Id);
+                        Records.TryRemove(rec.Id, out _);
+                    }
+                }
+                continue;
+            }
+            owned.Add(rec);
+        }
+        JArray arr = [.. owned.OrderByDescending(r => r.UpdatedAtMs).Select(r => r.ToNetObject(includeImages))];
         return new JObject() { ["success"] = true, ["downloads"] = arr };
     }
 
@@ -479,7 +497,7 @@ public static class DownloadManager
         if (isResume)
         {
             request.Headers.Range = new RangeHeaderValue(rec.DownloadedBytes, null);
-            // If-Range takes a strong ETag or a date; RunDownloadAsync does not resume a file it has only a weak ETag for.
+            // If-Range takes a strong ETag or a date; RunDownloadAsync restarts if neither is available.
             string ifRange = HasStrongEtag(rec) ? rec.ETag : rec.LastModified;
             if (!string.IsNullOrEmpty(ifRange))
             {
@@ -541,7 +559,7 @@ public static class DownloadManager
                 CompleteDownload(rec);
                 return;
             }
-            if (isResume && !HasStrongEtag(rec) && string.IsNullOrEmpty(rec.LastModified) && !string.IsNullOrEmpty(rec.ETag))
+            if (isResume && !HasStrongEtag(rec) && string.IsNullOrEmpty(rec.LastModified))
             {
                 // A client must not send a weak ETag in If-Range, and a bare Range could splice a changed file, so start over.
                 rec.TransientNote = "The server offers no way to check that this file is unchanged, so this download restarted from the beginning.";
@@ -554,20 +572,18 @@ public static class DownloadManager
             string restartReason = null;
             if (isResume && response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
             {
-                if (rec.TotalBytes <= 0 && response.Content.Headers.ContentRange?.Length == rec.DownloadedBytes)
-                {
-                    // The server's file is exactly as long as the part file, so every byte is already here.
-                    CompleteDownload(rec);
-                    return;
-                }
+                // A matching length alone cannot confirm that the partial copy belongs to this file.
                 restartReason = "no longer has the bytes this download stopped at";
             }
             else
             {
                 await EnsureTransferResponseAsync(response, authHint);
-                if (isResume && !StartsAt(response, rec.DownloadedBytes))
+                bool changed = isResume && (HasStrongEtag(rec)
+                    ? response.Headers.ETag is not null && response.Headers.ETag.ToString() != rec.ETag
+                    : response.Content.Headers.LastModified is DateTimeOffset modified && modified.ToString("R") != rec.LastModified);
+                if (isResume && (changed || !StartsAt(response, rec.DownloadedBytes)))
                 {
-                    restartReason = response.StatusCode == HttpStatusCode.PartialContent ? "returned a different byte range than requested" : "did not support resuming";
+                    restartReason = changed ? "changed the file" : response.StatusCode == HttpStatusCode.PartialContent ? "returned a different byte range than requested" : "did not support resuming";
                 }
             }
             if (restartReason is not null)
@@ -590,28 +606,22 @@ public static class DownloadManager
             {
                 throw new SwarmReadableErrorException("Failed to download: the server sent a different part of the file than requested.");
             }
-            // A fresh copy replaces both validators, since the old ones describe the old file.
-            string etag = response.Headers.ETag?.ToString();
-            string lastModified = response.Content.Headers.LastModified?.ToString("R");
-            rec.ETag = isResume ? (etag ?? rec.ETag) : etag;
-            rec.LastModified = isResume ? (lastModified ?? rec.LastModified) : lastModified;
             long? reportedTotal = response.StatusCode == HttpStatusCode.PartialContent ? response.Content.Headers.ContentRange?.Length : response.Content.Headers.ContentLength;
-            if (reportedTotal.HasValue && reportedTotal.Value > 0)
+            if (response.StatusCode == HttpStatusCode.PartialContent && (!reportedTotal.HasValue || (isResume && rec.TotalBytes > 0 && reportedTotal != rec.TotalBytes)))
             {
-                rec.TotalBytes = reportedTotal.Value;
+                throw new SwarmReadableErrorException("The server returned an inconsistent total size. Clear this download and start again.");
             }
-            // Persist the resume validators now, so a crash before the first throttled save still resumes with If-Range.
-            rec.UpdatedAtMs = NowMs();
-            SaveRecord(rec);
             long lastPersistMs = Environment.TickCount64;
             long lastSpeedSampleMs = Environment.TickCount64;
             long bytesAtLastSample = rec.DownloadedBytes;
             using (FileStream file = new(rec.PartPath, isResume ? FileMode.Append : FileMode.Create, FileAccess.Write))
             {
-                if (!isResume)
-                {
-                    rec.DownloadedBytes = 0;
-                }
+                // Opening the file must succeed before a replacement's validators can describe the part on disk.
+                rec.ETag = response.Headers.ETag?.ToString() ?? (isResume ? rec.ETag : null);
+                rec.LastModified = response.Content.Headers.LastModified?.ToString("R") ?? (isResume ? rec.LastModified : null);
+                rec.TotalBytes = reportedTotal ?? 0;
+                rec.UpdatedAtMs = NowMs();
+                SaveRecord(rec);
                 using Stream stream = await response.Content.ReadAsStreamAsync(linked.Token);
                 byte[] buffer = new byte[ReadBufferSize];
                 while (true)
@@ -709,9 +719,9 @@ public static class DownloadManager
             rec.TransientNote = "The model was saved, but writing its metadata or refreshing the model list failed. See the server log.";
             Logs.Warning($"[ModelBrowser] download '{rec.Name}' was saved, but finishing its setup failed: {ex.ReadableString()}");
         }
-        rec.State = DownloadState.Completed;
         rec.PerSecond = 0;
         rec.UpdatedAtMs = NowMs();
+        rec.State = DownloadState.Completed;
         SaveRecord(rec);
     }
 

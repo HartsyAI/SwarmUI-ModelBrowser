@@ -104,7 +104,7 @@ Downloads appear in the **Downloads** list under the manual downloader as soon a
 
 ![A download in progress](Assets/screenshots/download_in_progress.webp)
 
-An in-progress download can be **Cancel**ed, which keeps the partial file so it can be resumed. A paused or errored one can be **Resume**d or **Retry**d from where it left off, or **Clear**ed to delete the partial file.
+An in-progress download can be **Cancel**ed, which keeps the partial file so it can be resumed. A paused or errored one can be **Resume**d or **Retry**d from where it left off, or **Clear**ed to delete the partial file. If the host supplies neither a strong ETag nor a last-modified date, or cannot honor the requested range, the transfer restarts from the beginning. New completions refresh SwarmUI's model list.
 
 ![A finished download](Assets/screenshots/download_complete.webp)
 
@@ -265,7 +265,7 @@ All require `model_browser_browse`.
 
 | Endpoint | Permission | Params | Returns |
 |---|---|---|---|
-| `ModelBrowserListDownloads` | `model_browser` | none | `{downloads:[DownloadRecord]}` |
+| `ModelBrowserListDownloads` | `model_browser` | `includeImages` (default true) | `{downloads:[DownloadRecord]}` |
 | `ModelBrowserStartDownload` | `Permissions.DownloadModels` | `url`, `type`, `name` (all required), `metadata`, `image` | `{download: DownloadRecord}` |
 | `ModelBrowserResumeDownload` | `Permissions.DownloadModels` | `id` (required) | `{download: DownloadRecord}` |
 | `ModelBrowserCancelDownload` | `Permissions.DownloadModels` | `id` (required) | `{download: DownloadRecord}` |
