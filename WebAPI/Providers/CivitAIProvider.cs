@@ -313,10 +313,7 @@ public class CivitAIProvider : IModelBrowserProvider
         builder.Add("modelVersionId", modelVersionId.ToString());
         builder.Add("limit", limit);
         builder.Add("sort", "Most Reactions");
-        if (includeNsfw)
-        {
-            builder.AddIf(true, "nsfw", true);
-        }
+        builder.Add("nsfw", includeNsfw ? "true" : "false");
         JObject data = await FetchJsonAsync(builder.ToString(), $"CivitAI images for version {modelVersionId}", apiKey);
         if (data.ContainsKey("error"))
         {
@@ -332,18 +329,19 @@ public class CivitAIProvider : IModelBrowserProvider
                 continue;
             }
             JObject meta = item["meta"] as JObject;
+            string ratingLabel = item.Value<string>("nsfwLevel") ?? "None";
             examples.Add(new JObject()
             {
                 ["url"] = imgUrl,
                 ["width"] = item.Value<int?>("width") ?? 0,
                 ["height"] = item.Value<int?>("height") ?? 0,
                 // The images endpoint also returns rating labels such as "None".
-                ["nsfwLevel"] = int.TryParse(item["nsfwLevel"]?.ToString(), out int rating) ? rating : 0,
+                ["nsfwLevel"] = int.TryParse(ratingLabel, out int rating) ? rating : ratingLabel == "None" ? 0 : (int?)null,
                 ["prompt"] = meta?.Value<string>("prompt") ?? "",
                 ["negativePrompt"] = meta?.Value<string>("negativePrompt") ?? "",
                 ["seed"] = long.TryParse(meta?["seed"]?.ToString(), out long seed) ? seed : (long?)null,
                 ["sampler"] = meta?.Value<string>("sampler") ?? "",
-                ["cfgScale"] = double.TryParse(meta?["cfgScale"]?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double cfg) && double.IsFinite(cfg) ? cfg : (double?)null,
+                ["cfgScale"] = double.TryParse(meta?.Value<string>("cfgScale"), NumberStyles.Float, CultureInfo.InvariantCulture, out double cfg) && double.IsFinite(cfg) ? cfg : (double?)null,
                 ["steps"] = int.TryParse(meta?["steps"]?.ToString(), out int steps) ? steps : (int?)null
             });
         }
