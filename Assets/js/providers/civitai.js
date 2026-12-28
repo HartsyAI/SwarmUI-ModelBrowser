@@ -227,11 +227,7 @@
         },
 
         handleCardClick: function (item) {
-            const utils = window.ModelBrowser && window.ModelBrowser.Utils;
-            const bestUrl = item.downloadUrl || item.openUrl || '';
-            if (utils) {
-                utils.loadUrlIntoManualDownloader(bestUrl);
-            }
+            return this.handleDownload(item);
         },
 
         /** Returns rich badges to render on the card for a CivitAI model. */

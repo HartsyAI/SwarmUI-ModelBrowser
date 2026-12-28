@@ -347,6 +347,8 @@
                 origUrlInput();
                 return;
             }
+            // Core normally invalidates pending CivitAI metadata and preview callbacks in urlInput().
+            modelDownloader.urlRequestId++;
             modelDownloader.metadataZone.innerHTML = '';
             modelDownloader.metadataZone.dataset.raw = '';
             delete modelDownloader.metadataZone.dataset.image;
@@ -610,7 +612,7 @@
         while (Date.now() - start < DOM_READY_TIMEOUT_MS) {
             const downloads = window.ModelBrowser && window.ModelBrowser.Downloads;
             const downloadsReady = downloads ? await downloads.init() : false;
-            if (tryEmbedDownloadsPanel() && tryEnhanceUrlUI() && tryEnhanceFolderUI() && tryTakeOverDownloadRun() && downloadsReady && tryEmbedCivitaiBrowserPanel() && tryEmbedFeaturedModelsPanel()) {
+            if (tryEmbedDownloadsPanel() && tryEnhanceUrlUI() && tryEnhanceFolderUI() && tryTakeOverDownloadRun() && tryEmbedCivitaiBrowserPanel() && tryEmbedFeaturedModelsPanel() && downloadsReady) {
                 break;
             }
             await new Promise(r => setTimeout(r, retryInterval));
