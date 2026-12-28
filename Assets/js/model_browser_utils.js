@@ -50,14 +50,15 @@
         }
     };
 
-    /** Returns the destination folder from whichever folder UI is active, or '' for the root. Core's `mdl.folders` select
-     * always exists, so `mdl.folderBrowser` is the sign that folder_browser_injection.js's tree UI is active. */
+    /** Recheck the model type even if a provider changed it without firing a DOM event. */
     window.ModelBrowser.Utils.resolveSelectedFolder = function resolveSelectedFolder(mdl) {
-        if (!mdl) {
-            return '';
+        const folders = window.ModelBrowser.folders;
+        if (folders) {
+            folders.sync();
+            return folders.path;
         }
-        const raw = mdl.folderBrowser ? mdl.selectedFolder : (mdl.folders ? mdl.folders.value : '');
-        return raw && raw !== '(None)' ? raw : '';
+        const path = mdl.newFolderWrap?.hidden === false ? mdl.newFolder.value.trim() : mdl.folders.value;
+        return path === '(None)' ? '' : path;
     };
 
     /** Set metadata info and optional preview image in the manual downloader panel. */

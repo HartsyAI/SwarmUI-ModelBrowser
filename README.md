@@ -43,7 +43,7 @@ A full-featured model browser for [SwarmUI](https://github.com/mcmonkeyprojects/
 > [!NOTE]
 > The **Version** and **File** dropdowns that appear when you paste a CivitAI link are core SwarmUI's, as of its 2026-08-17 Model Downloader update, not this extension's. The extension leaves them alone, and clears them when you replace the loaded model with a Hartsy link.
 
-- **Folder browser**: a collapsible tree of your existing model folders, shown in place of core's flat Folder dropdown and sitting in the same field row; expand and collapse branches, or create a subfolder with **+ New Folder** without leaving the page
+- **Folder browser**: a collapsible tree of your existing model folders, shown in place of core's flat Folder dropdown and sitting in the same field row; expand and collapse branches, search by path, or use **New Folder** to stage a subfolder under the selection. Nested names use `/`. The directory is created when the download starts. Recent selections are stored per user and model type in this browser.
 
   ![Folder browser widget](Assets/screenshots/folder_browser.webp)
 
@@ -312,8 +312,6 @@ Hugging Face images are fetched lazily and aren't guaranteed for every repo; Civ
 Contributions welcome. Before changing the UI, read [DESIGN.md](DESIGN.md): it matches SwarmUI's colors and classes. Areas that would help most:
 - Additional provider integrations
 - Download history and version tracking (planned; `Assets/js/download_history.js` reserves the namespace)
-- Surfacing recent destination folders in the folder tree (the last 12 are still recorded to `localStorage`, but nothing displays them since the folder tree replaced core's dropdown)
-- Making **+ New Folder** show the folder it just created in the tree (it selects correctly and the download lands in the right place, but `buildFolderBrowser()` re-renders from `coreModelMap`, so a folder with no models in it yet never appears)
 - Improved model metadata display
 - Better error messages and user guidance
 

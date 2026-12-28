@@ -13,25 +13,6 @@
     vertical-align: middle;
 }
 
-.model-browser-new-folder {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    margin-left: 0.5rem;
-}
-
-.model-browser-new-folder-inline {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-}
-
-.model-browser-folder-preview {
-    color: var(--text-soft);
-    font-size: 90%;
-    margin-top: 0.25rem;
-}
-
 .model-browser-destination {
     margin-top: 0.5rem;
     padding: 0.45rem 0.6rem;
@@ -243,9 +224,7 @@
     min-width: 0;
 }
 
-#Utilities-ModelDownloader-Tab .model-downloader-field > .model-browser-new-folder,
-#Utilities-ModelDownloader-Tab .model-downloader-field > .model-browser-destination,
-#Utilities-ModelDownloader-Tab .model-downloader-field > #model_downloader_folder_browser {
+.model-downloader-field > .model-browser-destination {
     flex-basis: 100%;
 }
 
@@ -714,18 +693,31 @@
     border-bottom: 1px solid var(--light-border);
 }
 
-.folder-new-btn {
-    padding: 0.25rem 0.75rem;
-    font-size: 0.9em;
-    background: var(--button-background);
-    color: var(--button-text);
-    border: 1px solid var(--light-border);
-    border-radius: 0.25rem;
-    cursor: pointer;
+.folder-browser-header, .folder-create {
+    flex-wrap: wrap;
+    gap: 0.4rem;
 }
 
-.folder-new-btn:hover {
-    background: var(--emphasis);
+.folder-create:not([hidden]) {
+    display: flex;
+}
+
+.folder-browser input {
+    flex: 1 1 10rem;
+    min-width: 0;
+}
+
+.folder-browser button.folder-name, .folder-browser button.folder-toggle {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.folder-browser-selected {
+    text-align: left;
+    overflow-wrap: anywhere;
 }
 
 .folder-tree {
