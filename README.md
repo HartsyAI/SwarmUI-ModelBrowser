@@ -131,7 +131,7 @@ Finished downloads turn green and can be **Dismiss**ed. They are hidden by defau
 **Filters:** architecture, tags, sort (newest/updated/title/downloads).
 
 **Notes:**
-- Hartsy is the default provider when the browser loads
+- Hartsy is the default source. The first catalog request waits until **Model Downloader** is visible. If Hartsy is temporarily unavailable, use **Search** to try again later or select another source. Re-select Hartsy to reload its filters.
 - **More formats** on a card lists every precision that version ships in (bf16, fp8, int8, GGUF quants like Q4_K_S), with its file size, so you pick the encoding you want before downloading. A precision your account can't fetch is listed but greyed out, labelled with the tier it needs, so you can still see it exists
 - The card menu's **Load versions...** lists the model's other versions (v1.0, v2.0), which is a separate axis from precision: a version is different weights, a precision is the same weights encoded differently
 - A pasted Hartsy model link (either `hartsy.ai/models/<id>` or `hartsy.ai/Home?type=models&id=<id>`) resolves through the Hartsy API automatically, the same way a CivitAI link does, so you don't need to use the browser for it to work
@@ -207,13 +207,13 @@ Three permissions, all defaulting to **POWERUSERS**:
 
 | Permission | Description |
 |-----------|-------------|
-| `model_browser` | Base access: listing providers, download roots, and the recommended-models list |
+| `model_browser` | Listing providers, download roots, recommended models and download history |
 | `model_browser_browse` | Searching/browsing models across providers |
 | `model_browser_nsfw` | Including NSFW results (CivitAI only) |
 
 Configure these under `Server` > `Users & Permissions`.
 
-Starting, resuming, canceling, or clearing an actual download uses SwarmUI core's own `Permissions.DownloadModels` permission, not one of the three above. A user needs that core permission regardless of whether they can browse.
+Opening **Utilities → Model Downloader** requires SwarmUI's `utilities_tab` and `download_models` permissions. The latter also controls starting, resuming, canceling and clearing transfers. The extension adds provider controls for users with `model_browser_browse`. Without `model_browser`, SwarmUI's built-in downloader handles transfers because the extension cannot load download history.
 
 ## API Reference
 
@@ -259,6 +259,8 @@ All require `model_browser_browse`.
 | `ModelBrowserHartsyModelDetails` | `modelId` (required) | `{title, description, architecture, author, image, downloads, tags, ...}` (cached, no analytics recorded) |
 | `ModelBrowserHartsyDownload` | `modelId` (required) | `{downloadUrl, fileName, fileSize, hashSha256, swarmType, metadata, torrent?}`. `swarmType` is the SwarmUI folder (`LoRA`, `VAE`, `ControlNet`, `Embedding`, `Clip`, `ClipVision`, or `Stable-Diffusion`) and `metadata` is Hartsy's `.swarm.json` sidecar, saved beside the file. Records a download analytics event on Hartsy's side, not cached |
 | `ModelBrowserHartsyVersions` | `modelId` (required) | `{familyId, title, groups:[{key, label, precisions, primary, variants}]}`. One group per version; `primary` is the file the site generates with and `variants` are those same weights in other precisions |
+
+During a temporary outage, timeout or rate limit, or when the catalog returns an unreadable response, `ModelBrowserHartsySearch` and `ModelBrowserHartsyFilterOptions` return `{"success":false,"unavailable":true}`. These responses are never cached.
 
 All require `model_browser_browse`.
 

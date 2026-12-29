@@ -1,3 +1,4 @@
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SwarmUI.Accounts;
 using SwarmUI.Core;
@@ -68,13 +69,13 @@ public class HartsyProvider : IModelBrowserProvider
 
     /// <summary>Sends a GET to the Hartsy API with the API key, and repeats it anonymously if the key is refused (401, or 403
     /// without models:read), so public browsing still works with a bad or under-scoped key.</summary>
-    private static async Task<(HttpStatusCode status, string body)> GetWithKeyFallbackAsync(string url, string apiKey)
+    private static async Task<(HttpStatusCode status, string body)> GetWithKeyFallbackAsync(string url, string apiKey, CancellationToken cancel = default)
     {
         async Task<(HttpStatusCode, string)> Send(string key)
         {
             using HttpRequestMessage request = new(HttpMethod.Get, url);
             AddApiKeyHeader(request, key);
-            using HttpResponseMessage response = await ProviderHttpClient.Client.SendAsync(request);
+            using HttpResponseMessage response = await ProviderHttpClient.Client.SendAsync(request, cancel);
             return (response.StatusCode, await response.Content.ReadAsStringAsync());
         }
         (HttpStatusCode status, string body) = await Send(apiKey);
@@ -84,6 +85,58 @@ public class HartsyProvider : IModelBrowserProvider
             (status, body) = await Send("");
         }
         return (status, body);
+    }
+
+    /// <summary>Report a temporary catalog outage to the browser without triggering Swarm's WebAPI error handler.</summary>
+    private static JObject CatalogUnavailable(string operation, string reason)
+    {
+        Logs.Debug($"[ModelBrowser] Hartsy {operation} unavailable: {reason}");
+        return new JObject() { ["success"] = false, ["unavailable"] = true };
+    }
+
+    /// <summary>Bound the wait for interactive catalog requests. Leave download and metadata requests on their normal timeout.</summary>
+    private static async Task<(JObject data, JObject failure)> GetCatalogAsync(string url, string apiKey, string operation)
+    {
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
+        try
+        {
+            (HttpStatusCode status, string body) = await GetWithKeyFallbackAsync(url, apiKey, timeout.Token);
+            if ((int)status >= 500 || status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests)
+            {
+                return (null, CatalogUnavailable(operation, $"HTTP {(int)status}"));
+            }
+            if ((int)status is < 200 or >= 300)
+            {
+                return (null, new JObject() { ["success"] = false, ["error"] = $"Hartsy {operation} failed (HTTP {(int)status})." });
+            }
+            JObject response = JObject.Parse(body);
+            if (response["success"]?.Type != JTokenType.Boolean)
+            {
+                return (null, CatalogUnavailable(operation, "Missing catalog status"));
+            }
+            if (!response.Value<bool>("success"))
+            {
+                string message = response["error"] is JObject error ? error.Value<string>("message") : response["error"]?.ToString();
+                if (string.IsNullOrWhiteSpace(message))
+                {
+                    message = "Unknown error";
+                }
+                return (null, new JObject() { ["success"] = false, ["error"] = $"Hartsy API error: {message}" });
+            }
+            if (response["data"] is not JObject data)
+            {
+                return (null, CatalogUnavailable(operation, "Missing catalog data"));
+            }
+            return (data, null);
+        }
+        catch (JsonException)
+        {
+            return (null, CatalogUnavailable(operation, "Invalid JSON response"));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            return (null, CatalogUnavailable(operation, ex.Message));
+        }
     }
 
     /// <inheritdoc/>
@@ -101,8 +154,7 @@ public class HartsyProvider : IModelBrowserProvider
         string architecture = baseModel;
         string tagsClean = (tags ?? "").Trim();
         string apiKey = GetApiKey(session);
-        bool hasApiKey = !string.IsNullOrEmpty(apiKey);
-        string cacheKey = $"hartsy:{session.User.UserID}:{query}:{page}:{limit}:{architecture}:{sortClean}:{tagsClean}:{hasApiKey}";
+        string cacheKey = $"hartsy:{ProviderCacheOwner.For(session, apiKey)}:{query}:{page}:{limit}:{architecture}:{sortClean}:{tagsClean}";
         if (SearchCache.TryGet(cacheKey, out JObject cached))
         {
             return cached;
@@ -128,21 +180,15 @@ public class HartsyProvider : IModelBrowserProvider
         await RateLimiter.WaitAsync();
         try
         {
-            (HttpStatusCode status, string resp) = await GetWithKeyFallbackAsync(url, apiKey);
-            if ((int)status is < 200 or >= 300)
+            (JObject data, JObject failure) = await GetCatalogAsync(url, apiKey, "search");
+            if (failure is not null)
             {
-                string trimmed = resp.Length > 500 ? resp[..500] : resp;
-                Logs.Warning($"[ModelBrowser] Hartsy search failed: {(int)status} - {trimmed}");
-                return new JObject() { ["success"] = false, ["error"] = $"Hartsy error {(int)status}: {trimmed}" };
+                return failure;
             }
-            JObject responseJson = resp.ParseToJson();
-            if (responseJson.Value<bool?>("success") != true)
+            if (data["items"] is not JArray items)
             {
-                string errorMsg = responseJson["error"]?.Value<string>("message") ?? "Unknown error";
-                return new JObject() { ["success"] = false, ["error"] = $"Hartsy API error: {errorMsg}" };
+                return CatalogUnavailable("search", "Missing model list");
             }
-            JObject data = responseJson["data"] as JObject ?? [];
-            JArray items = data["items"] as JArray ?? [];
             bool hasMore = data.Value<bool?>("has_next") ?? false;
             int currentPage = data.Value<int?>("page") ?? page;
             int totalPages = data.Value<int?>("total_pages") ?? (hasMore ? currentPage + 1 : currentPage);
@@ -236,43 +282,37 @@ public class HartsyProvider : IModelBrowserProvider
     /// <summary>Fetches available filter options (architectures, tags, upload sources) from the Hartsy API.</summary>
     public async Task<JObject> GetFilterOptionsAsync(Session session)
     {
-        string cacheKey = "hartsy:filters";
+        string apiKey = GetApiKey(session);
+        string cacheKey = $"hartsy:filters:{ProviderCacheOwner.For(session, apiKey)}";
         if (FilterCache.TryGet(cacheKey, out JObject cached))
         {
             return cached;
         }
-        string apiKey = GetApiKey(session);
         string url = $"{BaseUrl}/models/filter-options";
         await RateLimiter.WaitAsync();
         try
         {
-            (HttpStatusCode status, string resp) = await GetWithKeyFallbackAsync(url, apiKey);
-            if ((int)status is < 200 or >= 300)
+            (JObject data, JObject failure) = await GetCatalogAsync(url, apiKey, "filter options");
+            if (failure is not null)
             {
-                Logs.Warning($"[ModelBrowser] Hartsy filter options failed: {(int)status}");
-                return new JObject() { ["success"] = false, ["error"] = "Failed to load filter options." };
+                return failure;
             }
-            JObject responseJson = resp.ParseToJson();
-            if (responseJson.Value<bool?>("success") != true)
+            if (data["architectures"] is not JArray archArray)
             {
-                return new JObject() { ["success"] = false, ["error"] = "Failed to load filter options." };
+                return CatalogUnavailable("filter options", "Missing architecture list");
             }
-            JObject data = responseJson["data"] as JObject ?? [];
             JArray architectures = [];
-            if (data["architectures"] is JArray archArray)
+            foreach (JObject arch in archArray.OfType<JObject>())
             {
-                foreach (JObject arch in archArray.OfType<JObject>())
+                string archId = arch.Value<string>("id") ?? "";
+                if (!string.IsNullOrEmpty(archId))
                 {
-                    string archId = arch.Value<string>("id") ?? "";
-                    if (!string.IsNullOrEmpty(archId))
+                    architectures.Add(new JObject()
                     {
-                        architectures.Add(new JObject()
-                        {
-                            ["id"] = archId,
-                            ["displayName"] = arch.Value<string>("display_name") ?? archId,
-                            ["modelCount"] = arch.Value<int?>("model_count") ?? 0
-                        });
-                    }
+                        ["id"] = archId,
+                        ["displayName"] = arch.Value<string>("display_name") ?? archId,
+                        ["modelCount"] = arch.Value<int?>("model_count") ?? 0
+                    });
                 }
             }
             JObject result = new()
