@@ -374,7 +374,7 @@
     async function modelBrowserInit() {
         const canManage = permissions.hasPermission('model_browser');
         const canBrowse = permissions.hasPermission('model_browser_browse');
-        if (!permissions.hasPermission('download_models') || (!canManage && !canBrowse)) {
+        if (!permissions.hasPermission('utilities_tab,download_models') || (!canManage && !canBrowse)) {
             return;
         }
         const start = Date.now();

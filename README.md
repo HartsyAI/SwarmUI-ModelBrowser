@@ -213,7 +213,7 @@ Three permissions, all defaulting to **POWERUSERS**:
 
 Configure these under `Server` > `Users & Permissions`.
 
-SwarmUI's `download_models` permission controls access to the **Model Downloader** tab and starting, resuming, canceling or clearing transfers. The extension adds provider controls for users with `model_browser_browse`. Without `model_browser`, SwarmUI's built-in downloader handles transfers because the extension cannot load download history.
+Opening **Utilities → Model Downloader** requires SwarmUI's `utilities_tab` and `download_models` permissions. The latter also controls starting, resuming, canceling and clearing transfers. The extension adds provider controls for users with `model_browser_browse`. Without `model_browser`, SwarmUI's built-in downloader handles transfers because the extension cannot load download history.
 
 ## API Reference
 
@@ -260,7 +260,7 @@ All require `model_browser_browse`.
 | `ModelBrowserHartsyDownload` | `modelId` (required) | `{downloadUrl, fileName, fileSize, hashSha256, swarmType, metadata, torrent?}`. `swarmType` is the SwarmUI folder (`LoRA`, `VAE`, `ControlNet`, `Embedding`, `Clip`, `ClipVision`, or `Stable-Diffusion`) and `metadata` is Hartsy's `.swarm.json` sidecar, saved beside the file. Records a download analytics event on Hartsy's side, not cached |
 | `ModelBrowserHartsyVersions` | `modelId` (required) | `{familyId, title, groups:[{key, label, precisions, primary, variants}]}`. One group per version; `primary` is the file the site generates with and `variants` are those same weights in other precisions |
 
-During a temporary outage, timeout or rate limit, `ModelBrowserHartsySearch` and `ModelBrowserHartsyFilterOptions` return `{"success":false,"unavailable":true}`. These responses are never cached.
+During a temporary outage, timeout or rate limit, or when the catalog returns an unreadable response, `ModelBrowserHartsySearch` and `ModelBrowserHartsyFilterOptions` return `{"success":false,"unavailable":true}`. These responses are never cached.
 
 All require `model_browser_browse`.
 

@@ -1,3 +1,4 @@
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using SwarmUI.Accounts;
 using SwarmUI.Core;
@@ -108,8 +109,12 @@ public class HartsyProvider : IModelBrowserProvider
             {
                 return (null, new JObject() { ["success"] = false, ["error"] = $"Hartsy {operation} failed (HTTP {(int)status})." });
             }
-            JObject response = body.ParseToJson();
-            if (response.Value<bool?>("success") != true)
+            JObject response = JObject.Parse(body);
+            if (response["success"]?.Type != JTokenType.Boolean)
+            {
+                return (null, CatalogUnavailable(operation, "Missing catalog status"));
+            }
+            if (!response.Value<bool>("success"))
             {
                 string message = response["error"] is JObject error ? error.Value<string>("message") : response["error"]?.ToString();
                 if (string.IsNullOrWhiteSpace(message))
@@ -118,7 +123,15 @@ public class HartsyProvider : IModelBrowserProvider
                 }
                 return (null, new JObject() { ["success"] = false, ["error"] = $"Hartsy API error: {message}" });
             }
-            return (response["data"] as JObject ?? [], null);
+            if (response["data"] is not JObject data)
+            {
+                return (null, CatalogUnavailable(operation, "Missing catalog data"));
+            }
+            return (data, null);
+        }
+        catch (JsonException)
+        {
+            return (null, CatalogUnavailable(operation, "Invalid JSON response"));
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
         {
@@ -141,8 +154,7 @@ public class HartsyProvider : IModelBrowserProvider
         string architecture = baseModel;
         string tagsClean = (tags ?? "").Trim();
         string apiKey = GetApiKey(session);
-        bool hasApiKey = !string.IsNullOrEmpty(apiKey);
-        string cacheKey = $"hartsy:{session.User.UserID}:{query}:{page}:{limit}:{architecture}:{sortClean}:{tagsClean}:{hasApiKey}";
+        string cacheKey = $"hartsy:{ProviderCacheOwner.For(session, apiKey)}:{query}:{page}:{limit}:{architecture}:{sortClean}:{tagsClean}";
         if (SearchCache.TryGet(cacheKey, out JObject cached))
         {
             return cached;
@@ -173,7 +185,10 @@ public class HartsyProvider : IModelBrowserProvider
             {
                 return failure;
             }
-            JArray items = data["items"] as JArray ?? [];
+            if (data["items"] is not JArray items)
+            {
+                return CatalogUnavailable("search", "Missing model list");
+            }
             bool hasMore = data.Value<bool?>("has_next") ?? false;
             int currentPage = data.Value<int?>("page") ?? page;
             int totalPages = data.Value<int?>("total_pages") ?? (hasMore ? currentPage + 1 : currentPage);
@@ -267,12 +282,12 @@ public class HartsyProvider : IModelBrowserProvider
     /// <summary>Fetches available filter options (architectures, tags, upload sources) from the Hartsy API.</summary>
     public async Task<JObject> GetFilterOptionsAsync(Session session)
     {
-        string cacheKey = "hartsy:filters";
+        string apiKey = GetApiKey(session);
+        string cacheKey = $"hartsy:filters:{ProviderCacheOwner.For(session, apiKey)}";
         if (FilterCache.TryGet(cacheKey, out JObject cached))
         {
             return cached;
         }
-        string apiKey = GetApiKey(session);
         string url = $"{BaseUrl}/models/filter-options";
         await RateLimiter.WaitAsync();
         try
@@ -282,21 +297,22 @@ public class HartsyProvider : IModelBrowserProvider
             {
                 return failure;
             }
-            JArray architectures = [];
-            if (data["architectures"] is JArray archArray)
+            if (data["architectures"] is not JArray archArray)
             {
-                foreach (JObject arch in archArray.OfType<JObject>())
+                return CatalogUnavailable("filter options", "Missing architecture list");
+            }
+            JArray architectures = [];
+            foreach (JObject arch in archArray.OfType<JObject>())
+            {
+                string archId = arch.Value<string>("id") ?? "";
+                if (!string.IsNullOrEmpty(archId))
                 {
-                    string archId = arch.Value<string>("id") ?? "";
-                    if (!string.IsNullOrEmpty(archId))
+                    architectures.Add(new JObject()
                     {
-                        architectures.Add(new JObject()
-                        {
-                            ["id"] = archId,
-                            ["displayName"] = arch.Value<string>("display_name") ?? archId,
-                            ["modelCount"] = arch.Value<int?>("model_count") ?? 0
-                        });
-                    }
+                        ["id"] = archId,
+                        ["displayName"] = arch.Value<string>("display_name") ?? archId,
+                        ["modelCount"] = arch.Value<int?>("model_count") ?? 0
+                    });
                 }
             }
             JObject result = new()

@@ -209,7 +209,7 @@
                 const prov = getProvider(state.providerId);
                 let available = true;
                 const isFilterable = !!(prov && prov.supportsFilters);
-                const isNsfw = !!(prov && prov.supportsNsfw);
+                const isNsfw = !!(prov && prov.supportsNsfw && permissions.hasPermission('model_browser_nsfw'));
                 if (prov && prov.id === 'huggingface') {
                     query.placeholder = translate('Search Hugging Face...');
                 }
