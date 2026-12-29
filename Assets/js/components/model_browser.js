@@ -6,6 +6,11 @@
 
     const getProvider = window.ModelBrowser.Utils.getProvider;
 
+    /** A catalog outage leaves other sources and manual downloads available. */
+    function hartsyUnavailable() {
+        return translate('Hartsy is temporarily unavailable. Try Search again later or choose another source.');
+    }
+
     function listProvidersInOrder() {
         const providers = window.ModelBrowser.Providers || {};
         const order = ['hartsy', 'civitai', 'huggingface'];
@@ -202,6 +207,7 @@
 
             const updateProviderUI = async (change, saved) => {
                 const prov = getProvider(state.providerId);
+                let available = true;
                 const isFilterable = !!(prov && prov.supportsFilters);
                 const isNsfw = !!(prov && prov.supportsNsfw);
                 if (prov && prov.id === 'huggingface') {
@@ -219,13 +225,12 @@
                 if (prov && prov.id === 'hartsy' && prov.getArchitectureOptions) {
                     populateSelect(typeFilter, [{ value: 'All', label: 'All' }], 'All', true);
                     try {
-                        const archOptions = await prov.getArchitectureOptions();
-                        const formatted = archOptions.map(a => (typeof a === 'string') ? { value: a, label: a } : a);
-                        const defaultArch = prov.getDefaultArchitecture ? await prov.getDefaultArchitecture() : 'All';
+                        const arch = await prov.getArchitectureOptions();
                         if (change !== providerChange) {
                             return;
                         }
-                        populateSelect(baseModelFilter, formatted, saved?.base || defaultArch);
+                        available = !!arch;
+                        populateSelect(baseModelFilter, arch?.options || [{ value: 'All', label: 'All' }], saved?.base || arch?.defaultValue);
                     }
                     catch {
                         if (change !== providerChange) {
@@ -292,6 +297,7 @@
                 if (!isNsfw) {
                     nsfwToggle.checked = false;
                 }
+                return available;
             };
 
             const updatePager = () => {
@@ -417,7 +423,7 @@
                         return;
                     }
                     if (!resp || resp.error || !resp.success) {
-                        statusEl.textContent = resp && resp.error ? `${resp.error}` : translate('Failed to load.');
+                        statusEl.textContent = resp?.unavailable && prov.id === 'hartsy' ? hartsyUnavailable() : (resp?.error || translate('Failed to load.'));
                         render([]);
                         state.totalPages = 1;
                         state.hasNextCursor = false;
@@ -482,10 +488,16 @@
                         input.inert = true;
                     }
                 }
-                await updateProviderUI(change, saved);
+                const available = await updateProviderUI(change, saved);
                 if (change === providerChange) {
                     for (const input of controls.querySelectorAll('select, button, input')) {
                         input.inert = false;
+                    }
+                    if (!available) {
+                        state.inflight = false;
+                        statusEl.textContent = hartsyUnavailable();
+                        updatePager();
+                        return;
                     }
                     runSearch(1);
                 }
@@ -591,7 +603,16 @@
             const rightCol = wrapper.querySelector('.model-browser-col-right');
             (rightCol || main).appendChild(card);
             applyTranslations(card);
-            switchProvider();
+            // Session initialization runs even when Model Downloader is hidden. Browse only when the user opens it.
+            const observer = new IntersectionObserver(entries => {
+                if (entries.some(entry => entry.isIntersecting)) {
+                    observer.disconnect();
+                    if (!providerChange && !searchId) {
+                        switchProvider();
+                    }
+                }
+            });
+            observer.observe(wrapper);
             return true;
         }
     };

@@ -68,13 +68,13 @@ public class HartsyProvider : IModelBrowserProvider
 
     /// <summary>Sends a GET to the Hartsy API with the API key, and repeats it anonymously if the key is refused (401, or 403
     /// without models:read), so public browsing still works with a bad or under-scoped key.</summary>
-    private static async Task<(HttpStatusCode status, string body)> GetWithKeyFallbackAsync(string url, string apiKey)
+    private static async Task<(HttpStatusCode status, string body)> GetWithKeyFallbackAsync(string url, string apiKey, CancellationToken cancel = default)
     {
         async Task<(HttpStatusCode, string)> Send(string key)
         {
             using HttpRequestMessage request = new(HttpMethod.Get, url);
             AddApiKeyHeader(request, key);
-            using HttpResponseMessage response = await ProviderHttpClient.Client.SendAsync(request);
+            using HttpResponseMessage response = await ProviderHttpClient.Client.SendAsync(request, cancel);
             return (response.StatusCode, await response.Content.ReadAsStringAsync());
         }
         (HttpStatusCode status, string body) = await Send(apiKey);
@@ -84,6 +84,42 @@ public class HartsyProvider : IModelBrowserProvider
             (status, body) = await Send("");
         }
         return (status, body);
+    }
+
+    /// <summary>Report a temporary catalog outage to the browser without triggering Swarm's WebAPI error handler.</summary>
+    private static JObject CatalogUnavailable(string operation, string reason)
+    {
+        Logs.Debug($"[ModelBrowser] Hartsy {operation} unavailable: {reason}");
+        return new JObject() { ["success"] = false, ["unavailable"] = true };
+    }
+
+    /// <summary>Bound the wait for interactive catalog requests. Leave download and metadata requests on their normal timeout.</summary>
+    private static async Task<(JObject data, JObject failure)> GetCatalogAsync(string url, string apiKey, string operation)
+    {
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
+        try
+        {
+            (HttpStatusCode status, string body) = await GetWithKeyFallbackAsync(url, apiKey, timeout.Token);
+            if ((int)status >= 500 || status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests)
+            {
+                return (null, CatalogUnavailable(operation, $"HTTP {(int)status}"));
+            }
+            if ((int)status is < 200 or >= 300)
+            {
+                return (null, new JObject() { ["success"] = false, ["error"] = $"Hartsy {operation} failed (HTTP {(int)status})." });
+            }
+            JObject response = body.ParseToJson();
+            if (response.Value<bool?>("success") != true)
+            {
+                string message = response["error"]?.Value<string>("message") ?? "Unknown error";
+                return (null, new JObject() { ["success"] = false, ["error"] = $"Hartsy API error: {message}" });
+            }
+            return (response["data"] as JObject ?? [], null);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            return (null, CatalogUnavailable(operation, ex.Message));
+        }
     }
 
     /// <inheritdoc/>
@@ -128,20 +164,11 @@ public class HartsyProvider : IModelBrowserProvider
         await RateLimiter.WaitAsync();
         try
         {
-            (HttpStatusCode status, string resp) = await GetWithKeyFallbackAsync(url, apiKey);
-            if ((int)status is < 200 or >= 300)
+            (JObject data, JObject failure) = await GetCatalogAsync(url, apiKey, "search");
+            if (failure is not null)
             {
-                string trimmed = resp.Length > 500 ? resp[..500] : resp;
-                Logs.Warning($"[ModelBrowser] Hartsy search failed: {(int)status} - {trimmed}");
-                return new JObject() { ["success"] = false, ["error"] = $"Hartsy error {(int)status}: {trimmed}" };
+                return failure;
             }
-            JObject responseJson = resp.ParseToJson();
-            if (responseJson.Value<bool?>("success") != true)
-            {
-                string errorMsg = responseJson["error"]?.Value<string>("message") ?? "Unknown error";
-                return new JObject() { ["success"] = false, ["error"] = $"Hartsy API error: {errorMsg}" };
-            }
-            JObject data = responseJson["data"] as JObject ?? [];
             JArray items = data["items"] as JArray ?? [];
             bool hasMore = data.Value<bool?>("has_next") ?? false;
             int currentPage = data.Value<int?>("page") ?? page;
@@ -246,18 +273,11 @@ public class HartsyProvider : IModelBrowserProvider
         await RateLimiter.WaitAsync();
         try
         {
-            (HttpStatusCode status, string resp) = await GetWithKeyFallbackAsync(url, apiKey);
-            if ((int)status is < 200 or >= 300)
+            (JObject data, JObject failure) = await GetCatalogAsync(url, apiKey, "filter options");
+            if (failure is not null)
             {
-                Logs.Warning($"[ModelBrowser] Hartsy filter options failed: {(int)status}");
-                return new JObject() { ["success"] = false, ["error"] = "Failed to load filter options." };
+                return failure;
             }
-            JObject responseJson = resp.ParseToJson();
-            if (responseJson.Value<bool?>("success") != true)
-            {
-                return new JObject() { ["success"] = false, ["error"] = "Failed to load filter options." };
-            }
-            JObject data = responseJson["data"] as JObject ?? [];
             JArray architectures = [];
             if (data["architectures"] is JArray archArray)
             {

@@ -6,6 +6,7 @@
 
     let filterOptionsCache = null;
     let filterOptionsCacheTime = 0;
+    let filterOptionsRequest = null;
     const filterOptionsCacheDuration = 5 * 60 * 1000;
 
     const sortMapping = {
@@ -50,32 +51,26 @@
             });
         },
 
+        /** Share in-flight loads across source switches. Only a successful response should delay another attempt. */
         getFilterOptions: async function () {
-            const now = Date.now();
-            if (filterOptionsCache && (now - filterOptionsCacheTime) < filterOptionsCacheDuration) {
+            if (filterOptionsCache && (Date.now() - filterOptionsCacheTime) < filterOptionsCacheDuration) {
                 return filterOptionsCache;
             }
-            const utils = window.ModelBrowser && window.ModelBrowser.Utils;
-            if (!utils || !utils.genericRequestAsync) {
-                return { architectures: [], tags: [], uploadSources: [], generateTiers: [] };
+            if (filterOptionsRequest) {
+                return filterOptionsRequest;
             }
             try {
-                const resp = await utils.genericRequestAsync('ModelBrowserHartsyFilterOptions', {});
-                if (resp && resp.success) {
-                    filterOptionsCache = {
-                        architectures: resp.architectures || [],
-                        tags: resp.tags || [],
-                        uploadSources: resp.uploadSources || [],
-                        generateTiers: resp.generateTiers || []
-                    };
-                    filterOptionsCacheTime = now;
-                    return filterOptionsCache;
+                filterOptionsRequest = window.ModelBrowser.Utils.genericRequestAsync('ModelBrowserHartsyFilterOptions', {});
+                const resp = await filterOptionsRequest;
+                if (resp?.success) {
+                    filterOptionsCache = resp;
+                    filterOptionsCacheTime = Date.now();
                 }
+                return resp;
             }
-            catch (e) {
-                console.warn('[ModelBrowser] Failed to load Hartsy filter options:', e);
+            finally {
+                filterOptionsRequest = null;
             }
-            return { architectures: [], tags: [], uploadSources: [], generateTiers: [] };
         },
 
         /** Every LoRA architecture, comma-joined. Hartsy marks a LoRA by architecture suffix; its `lora` tag is on base models too. */
@@ -86,8 +81,12 @@
                 .join(',');
         },
 
+        /** Build the list and its LoRA default from the same response, even when no filters are available. */
         getArchitectureOptions: async function () {
             const options = await this.getFilterOptions();
+            if (options?.unavailable) {
+                return null;
+            }
             const archs = options.architectures || [];
             const result = [{ value: 'All', label: 'All' }];
             const loras = this.loraArchitectures(archs);
@@ -104,13 +103,7 @@
                     });
                 }
             }
-            return result;
-        },
-
-        /** Browsing opens on LoRAs: the base models are mostly repackages a user can get anywhere. */
-        getDefaultArchitecture: async function () {
-            const options = await this.getFilterOptions();
-            return this.loraArchitectures(options.architectures) || 'All';
+            return { options: result, defaultValue: loras || 'All' };
         },
 
         /**
