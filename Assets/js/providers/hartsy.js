@@ -84,7 +84,7 @@
         /** Build the list and its LoRA default from the same response, even when no filters are available. */
         getArchitectureOptions: async function () {
             const options = await this.getFilterOptions();
-            if (options?.unavailable) {
+            if (!options?.success) {
                 return null;
             }
             const archs = options.architectures || [];

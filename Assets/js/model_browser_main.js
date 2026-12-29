@@ -133,6 +133,10 @@
             clearCoreVersionFileSelectors();
             modelDownloader.urlStatusArea.innerText = translate('URL appears to be a Hartsy model link. Resolving download info...');
             modelDownloader.button.disabled = true;
+            if (!permissions.hasPermission('model_browser_browse')) {
+                modelDownloader.urlStatusArea.innerText = translate('Resolving Hartsy links requires Model Browser browse access.');
+                return;
+            }
             const utils = window.ModelBrowser && window.ModelBrowser.Utils;
             if (!utils || typeof utils.genericRequestAsync !== 'function') {
                 origUrlInput();
@@ -345,12 +349,6 @@
         return true;
     }
 
-    /** Mount each panel once its dependencies and markup are available. */
-    function tryEmbedPanels() {
-        const components = window.ModelBrowser.Components;
-        return components.Browser.tryEmbed() && components.FeaturedModels.tryEmbed();
-    }
-
     // Core's run() builds an ActiveModelDownload, which deletes the partial file on cancel, so take run() over for the
     // resumable server-side downloader.
     function tryTakeOverDownloadRun() {
@@ -372,13 +370,22 @@
         return true;
     }
 
+    /** The downloader markup exists even when Swarm hides the tab for this user. */
     async function modelBrowserInit() {
+        const canManage = permissions.hasPermission('model_browser');
+        const canBrowse = permissions.hasPermission('model_browser_browse');
+        if (!permissions.hasPermission('download_models') || (!canManage && !canBrowse)) {
+            return;
+        }
         const start = Date.now();
         let retryInterval = DOM_RETRY_INTERVAL_INITIAL_MS;
         while (Date.now() - start < DOM_READY_TIMEOUT_MS) {
-            const downloads = window.ModelBrowser && window.ModelBrowser.Downloads;
-            const downloadsReady = downloads.init();
-            if (tryEmbedDownloadsPanel() && tryEnhanceUrlUI() && tryEnhanceFolderUI() && tryTakeOverDownloadRun() && tryEmbedPanels() && downloadsReady) {
+            const components = window.ModelBrowser.Components;
+            // Leave core in charge of transfers if the user cannot poll the extension's download history.
+            const downloadsReady = !canManage || (window.ModelBrowser.Downloads.init() && tryEmbedDownloadsPanel()
+                && tryEnhanceFolderUI() && tryTakeOverDownloadRun());
+            if (downloadsReady && tryEnhanceUrlUI()
+                && (!canBrowse || components.Browser.tryEmbed()) && (!canManage || components.FeaturedModels.tryEmbed())) {
                 break;
             }
             await new Promise(r => setTimeout(r, retryInterval));

@@ -236,6 +236,7 @@
                         if (change !== providerChange) {
                             return;
                         }
+                        available = false;
                         populateSelect(baseModelFilter, [{ value: 'All', label: 'All' }], 'All', true);
                     }
                 }

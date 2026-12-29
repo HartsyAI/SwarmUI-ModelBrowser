@@ -9,6 +9,7 @@ using SwarmUI.WebAPI;
 namespace Hartsy.Extensions;
 
 /// <summary>Registers and routes all Model Browser API endpoints.</summary>
+[API.APIClass("Browse model providers and manage model downloads.")]
 public static class ModelBrowserAPI
 {
     public static JObject CachedDownloadRoots;
@@ -190,20 +191,22 @@ public static class ModelBrowserAPI
     }
 
     /// <summary>Searches Hartsy for models matching the given query, architecture, and tags.</summary>
-    [API.APIDescription("Searches Hartsy for models matching the given query, architecture, and tags.", "\"success\": true, \"items\": [...]")]
+    [API.APIDescription("Searches Hartsy for models. Temporary outages, timeouts and rate limits return success=false and unavailable=true.",
+        "\"success\": true, \"mode\": \"page\", \"page\": 1, \"totalPages\": 1, \"totalItems\": 0, \"hasMore\": false, \"nextCursor\": null, \"items\": []")]
     public static async Task<JObject> ModelBrowserHartsySearch(Session session,
         [API.APIParameter("Search query text.")] string query = "",
-        [API.APIParameter("Page number for pagination.")] int page = 1,
-        [API.APIParameter("Maximum results per page.")] int limit = 24,
-        [API.APIParameter("Architecture filter.")] string architecture = "",
-        [API.APIParameter("Sort order.")] string sort = "popular",
+        [API.APIParameter("Page number, clamped to 1–500.")] int page = 1,
+        [API.APIParameter("Results per page, clamped to 1–100.")] int limit = 24,
+        [API.APIParameter("Comma-separated architecture IDs. Empty or All includes every architecture.")] string architecture = "",
+        [API.APIParameter("Descending sort by downloads, created_at, updated_at or title. Other values use downloads.")] string sort = "popular",
         [API.APIParameter("Comma-separated tag filter.")] string tags = "")
     {
         return await HartsyProvider.Instance.SearchAsync(session, query, page, limit, "", "", architecture, sort, false, tags);
     }
 
     /// <summary>Returns available filter options (architectures, tags) from the Hartsy API.</summary>
-    [API.APIDescription("Returns available filter options (architectures, tags) from the Hartsy API.", "\"success\": true, \"architectures\": [...], \"tags\": [...]")]
+    [API.APIDescription("Returns Hartsy catalog filters. Temporary outages, timeouts and rate limits return success=false and unavailable=true.",
+        "\"success\": true, \"architectures\": [...], \"tags\": [...], \"uploadSources\": [...], \"generateTiers\": [...]")]
     public static async Task<JObject> ModelBrowserHartsyFilterOptions(Session session)
     {
         return await HartsyProvider.Instance.GetFilterOptionsAsync(session);

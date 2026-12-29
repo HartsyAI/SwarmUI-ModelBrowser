@@ -111,7 +111,11 @@ public class HartsyProvider : IModelBrowserProvider
             JObject response = body.ParseToJson();
             if (response.Value<bool?>("success") != true)
             {
-                string message = response["error"]?.Value<string>("message") ?? "Unknown error";
+                string message = response["error"] is JObject error ? error.Value<string>("message") : response["error"]?.ToString();
+                if (string.IsNullOrWhiteSpace(message))
+                {
+                    message = "Unknown error";
+                }
                 return (null, new JObject() { ["success"] = false, ["error"] = $"Hartsy API error: {message}" });
             }
             return (response["data"] as JObject ?? [], null);

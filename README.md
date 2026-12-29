@@ -207,13 +207,13 @@ Three permissions, all defaulting to **POWERUSERS**:
 
 | Permission | Description |
 |-----------|-------------|
-| `model_browser` | Base access: listing providers, download roots, and the recommended-models list |
+| `model_browser` | Listing providers, download roots, recommended models and download history |
 | `model_browser_browse` | Searching/browsing models across providers |
 | `model_browser_nsfw` | Including NSFW results (CivitAI only) |
 
 Configure these under `Server` > `Users & Permissions`.
 
-Starting, resuming, canceling, or clearing an actual download uses SwarmUI core's own `Permissions.DownloadModels` permission, not one of the three above. A user needs that core permission regardless of whether they can browse.
+SwarmUI's `download_models` permission controls access to the **Model Downloader** tab and starting, resuming, canceling or clearing transfers. The extension adds provider controls for users with `model_browser_browse`. Without `model_browser`, SwarmUI's built-in downloader handles transfers because the extension cannot load download history.
 
 ## API Reference
 
