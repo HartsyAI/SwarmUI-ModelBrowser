@@ -6,4 +6,9 @@
   </PropertyGroup>
 
   <Import Project="../../SwarmUI.extension.props" />
+  <ItemGroup>
+    <PackageReference Include="Hartsy.ModelSpec" Version="[0.1.0-alpha.4]" GeneratePathProperty="true" />
+    <!-- Swarm disables package copying for host libraries. Ship just this private dependency. -->
+    <None Include="$(PkgHartsy_ModelSpec)/lib/$(TargetFramework)/Hartsy.ModelSpec.dll" Link="Hartsy.ModelSpec.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
