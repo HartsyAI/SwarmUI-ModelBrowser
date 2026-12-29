@@ -6,4 +6,7 @@
   </PropertyGroup>
 
   <Import Project="../../SwarmUI.extension.props" />
+  <ItemGroup>
+    <PackageReference Include="Hartsy.ModelSpec" Version="[0.1.0-alpha.4]" />
+  </ItemGroup>
 </Project>

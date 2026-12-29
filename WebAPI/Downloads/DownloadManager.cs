@@ -1,5 +1,6 @@
 using FreneticUtilities.FreneticToolkit;
 using Hartsy.Extensions.Providers;
+using Hartsy.ModelSpec;
 using Newtonsoft.Json.Linq;
 using SwarmUI.Accounts;
 using SwarmUI.Core;
@@ -378,6 +379,13 @@ public static class DownloadManager
         return (url, headers, authHint);
     }
 
+    /// <summary>Patch only the preview, keeping opaque vendor values and date strings intact.</summary>
+    internal static string WithThumbnail(string metadata, string image)
+    {
+        EditResult result = ModelSpecDocument.Parse(metadata).Patch(new Dictionary<string, string> { [MetadataKeys.Thumbnail] = image });
+        return result.Document?.ToJson() ?? metadata;
+    }
+
     /// <summary>Starts a new download, or returns `{ error }` for a bad URL, refused name, unknown type or occupied destination.</summary>
     public static JObject Start(Session session, string url, string type, string name, string metadata, string image, string folder = "")
     {
@@ -416,9 +424,7 @@ public static class DownloadManager
         {
             try
             {
-                JObject metaObj = JObject.Parse(metadata);
-                metaObj["modelspec.thumbnail"] = image;
-                metadata = metaObj.ToString();
+                metadata = WithThumbnail(metadata, image);
             }
             catch (Exception ex)
             {
