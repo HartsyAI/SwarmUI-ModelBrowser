@@ -93,24 +93,22 @@
                 ${fileSizeStr ? `<br><b>${translate('File Size')}</b>: ${escapeHtml(fileSizeStr)}` : ''}
                 ${descText ? `<br><b>${translate('Description')}</b>: ${escapeHtml(descText)}` : ''}
             `;
-            const rawMeta = JSON.stringify({
-                'modelspec.title': title || modelId || '',
-                'modelspec.description': link ? `From ${link}\n${descText || ''}` : (descText || ''),
-                'modelspec.thumbnail': ''
-            }, null, 2);
+            // Cached results from older servers predate metadataFields.
+            const fields = item?.metadataFields || { title: 'modelspec.title', description: 'modelspec.description', thumbnail: 'modelspec.thumbnail' };
+            const metadata = {
+                [fields.title]: title || modelId || '',
+                [fields.description]: link ? `From ${link}\n${descText || ''}` : (descText || ''),
+                [fields.thumbnail]: ''
+            };
             utils.loadUrlIntoManualDownloader(bestDownloadUrl || openUrl);
-            utils.setManualDownloaderInfo(infoHtml, rawMeta, '');
+            utils.setManualDownloaderInfo(infoHtml, JSON.stringify(metadata, null, 2), '');
             const loadsAfter = utils.urlLoads;
             if (modelId) {
                 const img = await getImage(modelId);
                 // Another URL may have been loaded while the image was fetched; its info must not be replaced with this one's.
                 if (img && utils.urlLoads === loadsAfter) {
-                    const rawMetaWithThumb = JSON.stringify({
-                        'modelspec.title': title || modelId || '',
-                        'modelspec.description': link ? `From ${link}\n${descText || ''}` : (descText || ''),
-                        'modelspec.thumbnail': img
-                    }, null, 2);
-                    utils.setManualDownloaderInfo(infoHtml, rawMetaWithThumb, img);
+                    metadata[fields.thumbnail] = img;
+                    utils.setManualDownloaderInfo(infoHtml, JSON.stringify(metadata, null, 2), img);
                 }
             }
         }

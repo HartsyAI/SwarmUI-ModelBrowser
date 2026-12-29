@@ -1,3 +1,4 @@
+using Hartsy.ModelSpec;
 using Newtonsoft.Json.Linq;
 using SwarmUI.Accounts;
 using SwarmUI.Core;
@@ -14,6 +15,14 @@ namespace Hartsy.Extensions.Providers;
 /// <summary>Provider implementation for searching models and fetching files/images from the Hugging Face API.</summary>
 public class HuggingFaceProvider : IModelBrowserProvider
 {
+    /// <summary>Keep the downloader's flat keys aligned with header writers. The browser supplies the rendered text and the delayed preview.</summary>
+    internal static JObject DownloaderFields() => new()
+    {
+        ["title"] = MetadataKeys.Title,
+        ["description"] = MetadataKeys.Description,
+        ["thumbnail"] = MetadataKeys.Thumbnail
+    };
+
     public static readonly HuggingFaceProvider Instance = new();
     public string ProviderId => "huggingface";
     public string DisplayName => "Hugging Face";
@@ -571,6 +580,7 @@ public class HuggingFaceProvider : IModelBrowserProvider
                 ["modelId"] = modelId,
                 ["modelVersionId"] = "",
                 ["name"] = modelId,
+                ["metadataFields"] = DownloaderFields(),
                 ["type"] = "HuggingFace",
                 ["description"] = description,
                 ["creator"] = itemAuthor,
